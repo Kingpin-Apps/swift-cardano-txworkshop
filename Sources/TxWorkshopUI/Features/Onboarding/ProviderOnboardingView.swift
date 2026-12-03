@@ -146,9 +146,19 @@ extension ProviderOnboardingView {
 
     static let guides: [Guide] = [
         Guide(
-            kind: .blockfrost,
-            summary: LocalizedStringResource("A hosted API with a free plan. Sign up at blockfrost.io, create a project for each network, and paste its project ID as the API key.", bundle: #bundle),
-            link: URL(string: "https://blockfrost.io")
+            kind: .demeter,
+            summary: LocalizedStringResource("TxPipe's hosted Blockfrost-compatible API, with a free tier. Sign up at demeter.run, add a Blockfrost port for each network, and paste its key as the API key.", bundle: #bundle),
+            link: URL(string: "https://demeter.run")
+        ),
+        Guide(
+            kind: .iagonInsight,
+            summary: LocalizedStringResource("Iagon's hosted Blockfrost-compatible API, for mainnet and preprod. Sign up at insight.iagon.com and paste your key as the API key; one key covers both networks.", bundle: #bundle),
+            link: URL(string: "https://insight.iagon.com")
+        ),
+        Guide(
+            kind: .nexus,
+            summary: LocalizedStringResource("GeroWallet's hosted Blockfrost-compatible API, on paid plans. Sign up at nexus.gerowallet.io, create a key for each network, and paste it as the API key.", bundle: #bundle),
+            link: URL(string: "https://nexus.gerowallet.io/cardano/")
         ),
         Guide(
             kind: .ogmios,

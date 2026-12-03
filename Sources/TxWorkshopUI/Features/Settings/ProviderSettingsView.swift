@@ -43,7 +43,7 @@ public struct ProviderSettingsView: View {
                         )
                     }
                     Button {
-                        editing = ProviderConfiguration(name: "", kind: .blockfrost, network: network)
+                        editing = ProviderConfiguration(name: "", kind: .koios, network: network)
                     } label: {
                         Label {
                             Text("Add Provider", bundle: #bundle)

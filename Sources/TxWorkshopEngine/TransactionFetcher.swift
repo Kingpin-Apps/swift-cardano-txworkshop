@@ -52,11 +52,11 @@ public struct TransactionFetcher: Sendable {
     }
 
     /// `sources`, plus Koios's public API, without a key, for each public
-    /// network that has no Blockfrost or Koios provider of its own. Koios
+    /// network that has no provider of its own that can look transactions up. Koios
     /// serves anonymous requests at a lower rate, which is plenty for looking
     /// one transaction up.
     public static func withPublicFallback(_ sources: [Source]) -> [Source] {
-        let covered = Set(sources.filter { $0.provider.kind == .blockfrost || $0.provider.kind == .koios }.map(\.provider.network))
+        let covered = Set(sources.filter { $0.provider.kind.looksUpTransactions }.map(\.provider.network))
         let fallback = CardanoNetwork.allCases.filter { !covered.contains($0) }.map {
             Source(provider: ProviderConfiguration(name: "Koios (public)", kind: .koios, network: $0), apiKey: nil)
         }
@@ -65,13 +65,13 @@ public struct TransactionFetcher: Sendable {
 
     /// The transaction with id `hash` (or an explorer link to it), from
     /// whichever source has it first, as the exact bytes on chain. Only
-    /// Blockfrost and Koios can look transactions up; other sources are
-    /// skipped.
+    /// Koios and the Blockfrost-compatible providers can look transactions up;
+    /// other sources are skipped.
     public func fetch(hash: String, from sources: [Source]) async throws -> FetchedTransaction {
         guard let found = Self.transactionID(in: hash), let id = try? TransactionId(from: .string(found)) else {
             throw FetchError.notAHash
         }
-        let usable = sources.filter { $0.provider.kind == .blockfrost || $0.provider.kind == .koios }
+        let usable = sources.filter { $0.provider.kind.looksUpTransactions }
         guard !usable.isEmpty else { throw FetchError.noProviders }
 
         return try await withThrowingTaskGroup(of: Result<FetchedTransaction, FetchFailure>.self) { group in

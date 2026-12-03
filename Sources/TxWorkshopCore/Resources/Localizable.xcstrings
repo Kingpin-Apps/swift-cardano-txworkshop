@@ -56,6 +56,9 @@
     "System" : {
 
     },
+    "This provider does not serve this network." : {
+      "comment" : "A problem shown when a provider cannot be used on the chosen network, such as Iagon Insight on preview."
+    },
     "Yaci DevKit" : {
 
     }

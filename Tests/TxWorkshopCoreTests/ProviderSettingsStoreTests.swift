@@ -90,3 +90,30 @@ struct LocalNodeProviderTests {
         #expect(ProviderConfiguration.expandingTilde("/ipc/node.socket") == "/ipc/node.socket")
     }
 }
+
+@Suite("Blockfrost-compatible provider kinds")
+struct BlockfrostCompatibleProviderKindTests {
+    @Test func compatibleKindsNeedAKeyAndLookUpTransactions() {
+        for kind in [ProviderKind.blockfrost, .demeter, .iagonInsight, .nexus] {
+            #expect(kind.isBlockfrostCompatible)
+            #expect(kind.requiresAPIKey)
+            #expect(kind.looksUpTransactions)
+        }
+        #expect(ProviderKind.koios.looksUpTransactions)
+        #expect(!ProviderKind.koios.requiresAPIKey)
+        #expect(!ProviderKind.ogmios.looksUpTransactions)
+    }
+
+    @Test func iagonInsightHasNoPreview() {
+        #expect(!ProviderKind.iagonInsight.serves(.preview))
+        #expect(ProviderKind.iagonInsight.serves(.preprod))
+        #expect(ProviderConfiguration(name: "I", kind: .iagonInsight, network: .preview).problem(hasAPIKey: true) != nil)
+        #expect(ProviderConfiguration(name: "I", kind: .iagonInsight, network: .mainnet).problem(hasAPIKey: true) == nil)
+        #expect(ProviderConfiguration(name: "D", kind: .demeter, network: .preview).problem(hasAPIKey: false) != nil)
+    }
+
+    @Test func savedKindsStillDecode() throws {
+        let decoded = try JSONDecoder().decode([ProviderKind].self, from: Data(#"["blockfrost","koios","nexus","iagonInsight","demeter"]"#.utf8))
+        #expect(decoded == [.blockfrost, .koios, .nexus, .iagonInsight, .demeter])
+    }
+}

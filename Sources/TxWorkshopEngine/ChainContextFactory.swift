@@ -30,6 +30,18 @@ public struct ChainContextFactory: Sendable {
         case .blockfrost:
             guard let apiKey, !apiKey.isEmpty else { throw ChainContextFactoryError.misconfigured("Blockfrost needs an API key.") }
             return try await BlockFrostChainContext(projectId: apiKey, network: network, basePath: provider.url?.absoluteString)
+        case .demeter:
+            guard let apiKey, !apiKey.isEmpty else { throw ChainContextFactoryError.misconfigured("Demeter needs an API key.") }
+            return try await DemeterChainContext(apiKey: apiKey, network: network, environmentVariable: nil)
+        case .iagonInsight:
+            guard let apiKey, !apiKey.isEmpty else { throw ChainContextFactoryError.misconfigured("Iagon Insight needs an API key.") }
+            guard provider.kind.serves(provider.network) else {
+                throw ChainContextFactoryError.misconfigured("Iagon Insight serves mainnet and preprod only.")
+            }
+            return try await IagonInsightChainContext(apiKey: apiKey, network: network, environmentVariable: nil)
+        case .nexus:
+            guard let apiKey, !apiKey.isEmpty else { throw ChainContextFactoryError.misconfigured("Nexus needs an API key.") }
+            return try await NexusChainContext(apiKey: apiKey, network: network, environmentVariable: nil)
         case .koios:
             return try await KoiosChainContext(apiKey: apiKey, network: network, basePath: provider.url?.absoluteString)
         case .ogmios:

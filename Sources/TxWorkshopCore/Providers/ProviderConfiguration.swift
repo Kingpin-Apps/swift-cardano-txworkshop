@@ -2,8 +2,17 @@ import Foundation
 
 /// A kind of chain data provider.
 public enum ProviderKind: String, Codable, Sendable, CaseIterable, Identifiable {
-    case blockfrost
     case koios
+    /// Demeter's Blockfrost-compatible API (TxPipe, served by Dolos).
+    case demeter
+    /// Iagon Insight's Blockfrost-compatible API. Mainnet and preprod only.
+    case iagonInsight
+    /// GeroWallet Nexus's Blockfrost-compatible API.
+    case nexus
+    /// Blockfrost.io, which closes on 2027-01-31 (preview 2026-12-15, preprod
+    /// 2026-12-30). Kept so existing setups and custom Blockfrost-compatible
+    /// servers keep working.
+    case blockfrost
     /// Ogmios, optionally with a Kupo index beside it.
     case ogmios
     /// A Yaci DevKit devnet.
@@ -19,8 +28,11 @@ public enum ProviderKind: String, Codable, Sendable, CaseIterable, Identifiable 
 
     public var name: LocalizedStringResource {
         switch self {
-        case .blockfrost: LocalizedStringResource("Blockfrost", bundle: #bundle)
+        case .blockfrost: LocalizedStringResource("Blockfrost (closing)", bundle: #bundle)
         case .koios: LocalizedStringResource("Koios", bundle: #bundle)
+        case .demeter: LocalizedStringResource("Demeter", bundle: #bundle)
+        case .iagonInsight: LocalizedStringResource("Iagon Insight", bundle: #bundle)
+        case .nexus: LocalizedStringResource("Nexus", bundle: #bundle)
         case .ogmios: LocalizedStringResource("Ogmios", bundle: #bundle)
         case .yaciDevKit: LocalizedStringResource("Yaci DevKit", bundle: #bundle)
         case .localNode: LocalizedStringResource("Local node", bundle: #bundle)
@@ -29,11 +41,31 @@ public enum ProviderKind: String, Codable, Sendable, CaseIterable, Identifiable 
         }
     }
 
+    /// Whether the provider serves the Blockfrost API.
+    public var isBlockfrostCompatible: Bool {
+        switch self {
+        case .blockfrost, .demeter, .iagonInsight, .nexus: true
+        default: false
+        }
+    }
+
+    /// Whether the provider can look a transaction up by its id.
+    public var looksUpTransactions: Bool { isBlockfrostCompatible || self == .koios }
+
     /// Whether the provider needs an API key.
-    public var requiresAPIKey: Bool { self == .blockfrost }
+    public var requiresAPIKey: Bool { isBlockfrostCompatible }
 
     /// Whether the provider accepts an optional API key.
-    public var acceptsAPIKey: Bool { self == .blockfrost || self == .koios }
+    public var acceptsAPIKey: Bool { isBlockfrostCompatible || self == .koios }
+
+    /// Whether the provider serves `network`.
+    public func serves(_ network: CardanoNetwork) -> Bool {
+        switch (self, network) {
+        case (.iagonInsight, .preview): false
+        case (.demeter, .custom), (.iagonInsight, .custom), (.nexus, .custom): false
+        default: true
+        }
+    }
 
     /// Whether the provider is reached at a URL the person gives.
     public var needsURL: Bool { self == .ogmios || self == .yaciDevKit }
@@ -90,6 +122,9 @@ public struct ProviderConfiguration: Codable, Sendable, Equatable, Identifiable 
     public func problem(hasAPIKey: Bool) -> LocalizedStringResource? {
         if name.trimmingCharacters(in: .whitespaces).isEmpty {
             return LocalizedStringResource("Give the provider a name.", bundle: #bundle)
+        }
+        if !kind.serves(network) {
+            return LocalizedStringResource("This provider does not serve this network.", bundle: #bundle)
         }
         if kind.requiresAPIKey && !hasAPIKey {
             return LocalizedStringResource("Add the provider's API key.", bundle: #bundle)
