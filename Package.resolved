@@ -1,5 +1,5 @@
 {
-  "originHash" : "4ec1c2cd16ef656d17ced0ac59a86f7ef18225554b4208c3a84c4aef7a8ceedf",
+  "originHash" : "88acae1c2f74cd28fbeee1dbd72b2f43e61222c3175363d68ac8c752fbb97cac",
   "pins" : [
     {
       "identity" : "base32",
@@ -130,7 +130,7 @@
     {
       "identity" : "swift-argument-parser",
       "kind" : "remoteSourceControl",
-      "location" : "https://github.com/apple/swift-argument-parser",
+      "location" : "https://github.com/apple/swift-argument-parser.git",
       "state" : {
         "revision" : "6a52f3251125d74daf04fcbd5e6f08a75d074382",
         "version" : "1.8.2"
@@ -177,8 +177,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/Kingpin-Apps/swift-blockfrost-api.git",
       "state" : {
-        "revision" : "991ce563a1989b4b482a9ec8e7210d1a7337a032",
-        "version" : "0.3.0"
+        "revision" : "d29b9c0bf69a36f57519cec18aad82533d54e12b",
+        "version" : "0.4.0"
       }
     },
     {
@@ -195,8 +195,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/Kingpin-Apps/swift-cardano-chain.git",
       "state" : {
-        "revision" : "6f08e65d3977c5e08f9b7c83adfaa3fa46ae716a",
-        "version" : "0.17.1"
+        "revision" : "974ec59991f050b1409386df595a3a40c4e9b2e8",
+        "version" : "0.19.3"
       }
     },
     {
@@ -389,6 +389,15 @@
       }
     },
     {
+      "identity" : "swift-iagon-insight-api",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/Kingpin-Apps/swift-iagon-insight-api.git",
+      "state" : {
+        "revision" : "312e6a55604d4e7b7d52f960b7f23c6347a51138",
+        "version" : "0.3.0"
+      }
+    },
+    {
       "identity" : "swift-jsonld",
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/Kingpin-Apps/swift-jsonld.git",
@@ -458,6 +467,15 @@
       "state" : {
         "revision" : "be05b4970ec37295f9a0605ae57a927a37b4feaf",
         "version" : "2.0.0"
+      }
+    },
+    {
+      "identity" : "swift-nexus-api",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/Kingpin-Apps/swift-nexus-api.git",
+      "state" : {
+        "revision" : "5759bd7c0431182ca728716537bb042925689bed",
+        "version" : "0.1.2"
       }
     },
     {
