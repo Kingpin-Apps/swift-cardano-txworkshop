@@ -1,3 +1,13 @@
+## v0.7.0 (2026-12-24)
+
+### Feat
+
+- add Demeter, Iagon Insight and Nexus providers
+
+### Fix
+
+- **ui**: fit the provider set-up, inputs and assets to the iPhone's width
+
 ## v0.6.0 (2026-11-17)
 
 ### Feat
