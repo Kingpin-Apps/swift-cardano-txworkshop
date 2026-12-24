@@ -144,9 +144,7 @@ final class TransactionEditorUITests: XCTestCase {
         focus(contents)
         let seed = (0..<32).map { _ in String(format: "%02x", UInt8.random(in: 0...255)) }.joined()
         let envelope = #"{"type": "PaymentSigningKeyShelley_ed25519", "description": "Payment Signing Key", "cborHex": "5820\#(seed)"}"#
-        contents.typeText(envelope)
-        // On visionOS the last characters arrive after typeText returns.
-        wait(for: [expectation(for: NSPredicate(format: "value == %@", envelope), evaluatedWith: contents)], timeout: 15)
+        app.type(envelope, into: contents, in: self)
         let addButton = app.buttons["Add"].firstMatch
         XCTAssertTrue(addButton.isEnabled, "Add is off with a key file given.")
         save("signing-key-from-file")
@@ -195,7 +193,7 @@ final class TransactionEditorUITests: XCTestCase {
         let contents = app.textViews["Witness"].firstMatch
         XCTAssertTrue(contents.waitForExistence(timeout: 5), "No field for the witness.")
         focus(contents)
-        contents.typeText(Self.coSignerWitness)
+        app.type(Self.coSignerWitness, into: contents, in: self)
         app.buttons["Add"].firstMatch.tap()
 
         // Its own menu: share, copy, or save as a witness file, CBOR or hex.

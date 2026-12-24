@@ -192,12 +192,19 @@ final class BlueprintFormUITests: XCTestCase {
         // Toward the element when it is laid out but off screen; else on, then
         // back: a list lays out only the rows near the screen.
         for _ in 0..<15 where !clear() {
-            let above = element.exists && element.frame.maxY < app.frame.height * 0.2
-            above || upwards ? app.swipeDown() : app.swipeUp()
+            if element.exists {
+                app.dragToMiddle(element)
+            } else {
+                upwards ? app.swipeDown() : app.swipeUp()
+            }
             sleep(1)
         }
         for _ in 0..<30 where !clear() {
-            upwards ? app.swipeUp() : app.swipeDown()
+            if element.exists {
+                app.dragToMiddle(element)
+            } else {
+                upwards ? app.swipeUp() : app.swipeDown()
+            }
             sleep(1)
         }
     }
