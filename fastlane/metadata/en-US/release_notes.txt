@@ -1,3 +1,4 @@
-• Export each witness for whoever assembles the transaction: share it, copy its CBOR, or save it as a cardano-cli witness file, CBOR or hex.
-• Share & Export for Co-signers sends the transaction to the people who still have to sign it, or saves it without its signatures for cardano-cli transaction assemble.
-• Shared files keep their name and extension, and the share sheet opens next to the button you used on Mac and iPad.
+• Three new chain data providers: Demeter, Iagon Insight and Nexus. Add your API key in Settings › Providers.
+• The provider set-up screen fits the iPhone's width.
+• Inputs & Outputs reads properly on iPhone: an input's status and large asset amounts are no longer squeezed.
+• More reliable chain data from every provider.
