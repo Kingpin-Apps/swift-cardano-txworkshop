@@ -40,7 +40,7 @@ udid=$(find_udid booted)
 echo "▶ $DEVICE_NAME ($udid)"
 xcrun simctl boot "$udid" 2>/dev/null || true
 xcrun simctl status_bar "$udid" override --time 9:41 --batteryState discharging --batteryLevel 100 \
-  --wifiBars 3 --dataNetwork wifi 2>/dev/null || true
+  --wifiBars 3 --dataNetwork wifi --cellularMode active --cellularBars 4 2>/dev/null || true
 
 echo "▶ Building"
 xcodebuild build-for-testing -project "$ROOT/TxWorkshop.xcodeproj" -scheme TxWorkshopScreenshots \
