@@ -16,7 +16,7 @@ final class BlueprintFormUITests: XCTestCase {
         app.launch()
 
         let networkMenu = app.buttons["No Network"].firstMatch
-        newDocument(app, opened: networkMenu)
+        app.newDocument(until: networkMenu)
         XCTAssertTrue(networkMenu.exists, "The new document never opened.")
         networkMenu.tap()
         let preprod = app.buttons["Preprod"].firstMatch
@@ -82,7 +82,7 @@ final class BlueprintFormUITests: XCTestCase {
         app.launch()
 
         let networkMenu = app.buttons["No Network"].firstMatch
-        newDocument(app, opened: networkMenu)
+        app.newDocument(until: networkMenu)
         XCTAssertTrue(networkMenu.exists, "The new document never opened.")
         networkMenu.tap()
         let preprod = app.buttons["Preprod"].firstMatch
@@ -168,18 +168,6 @@ final class BlueprintFormUITests: XCTestCase {
     }
 
     // MARK: - Navigation
-
-    /// Creates a document from the launch screen, until `opened` shows.
-    @MainActor
-    private func newDocument(_ app: XCUIApplication, opened: XCUIElement) {
-        for _ in 0..<3 where !opened.exists {
-            let browse = app.buttons["Browse"].firstMatch
-            if browse.exists { browse.tap() }
-            let create = app.staticTexts["Create Document"].firstMatch
-            if create.waitForExistence(timeout: 5) { create.tap() }
-            _ = opened.waitForExistence(timeout: 10)
-        }
-    }
 
     @MainActor
     private func go(to section: String, in app: XCUIApplication) {

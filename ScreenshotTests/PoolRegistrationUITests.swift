@@ -14,7 +14,7 @@ final class PoolRegistrationUITests: XCTestCase {
         app.launch()
 
         let networkMenu = app.buttons["No Network"].firstMatch
-        newDocument(app, opened: networkMenu)
+        app.newDocument(until: networkMenu)
         XCTAssertTrue(networkMenu.exists, "The new document never opened.")
         networkMenu.tap()
         let preprod = app.buttons["Preprod"].firstMatch
@@ -63,20 +63,6 @@ final class PoolRegistrationUITests: XCTestCase {
     }
 
     // MARK: - Navigation
-
-    /// Creates a document from the launch screen, until `opened` shows.
-    @MainActor
-    private func newDocument(_ app: XCUIApplication, opened: XCUIElement) {
-        // The launch screen can miss the first tap while it settles.
-        for _ in 0..<3 where !opened.exists {
-            // "Create Document" is in the Browse tab; the browser may open on Recents.
-            let browse = app.buttons["Browse"].firstMatch
-            if browse.exists { browse.tap() }
-            let create = app.staticTexts["Create Document"].firstMatch
-            if create.waitForExistence(timeout: 5) { create.tap() }
-            _ = opened.waitForExistence(timeout: 10)
-        }
-    }
 
     /// Shows a section: a sidebar row on iPad and visionOS; on iPhone, back
     /// to the section list first.

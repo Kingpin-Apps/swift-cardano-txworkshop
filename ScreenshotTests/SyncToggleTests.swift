@@ -9,18 +9,14 @@ final class SyncToggleTests: XCTestCase {
         // offered once, and sync starts off.
         app.launchArguments += ["-providerOnboardingShown", "NO", "-syncSettingsWithICloud", "NO"]
         app.launch()
-        // The launch screen can miss the first tap while it settles.
-        let new = app.buttons["New Transaction"].firstMatch
         let sync = app.switches["syncWithICloud"].firstMatch
-        for _ in 0..<3 where !sync.exists {
-            // "Create Document" is in the Browse tab; the browser may open on Recents.
-            let browse = app.buttons["Browse"].firstMatch
-            if browse.exists { browse.tap() }
-            let create = app.staticTexts["Create Document"].firstMatch
-            if create.waitForExistence(timeout: 5) { create.tap() } else if new.exists { new.tap() }
-            _ = sync.waitForExistence(timeout: 10)
-        }
+        app.newDocument(until: sync)
         XCTAssertTrue(sync.exists, "No sync switch in the set-up.")
+        // A minimum width meant for the Mac once pushed the sheet off an iPhone.
+        let skip = app.buttons["Skip for Now"].firstMatch
+        XCTAssertTrue(skip.exists, "No Skip for Now in the set-up.")
+        XCTAssertGreaterThanOrEqual(skip.frame.minX, 0, "The set-up is cut off at the left edge.")
+        XCTAssertLessThanOrEqual(sync.frame.maxX, app.frame.maxX, "The set-up is cut off at the right edge.")
         XCTAssertEqual(sync.value as? String, "0", "Sync should be off until turned on.")
         sync.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
         XCTAssertEqual(sync.value as? String, "1", "The switch did not turn on.")

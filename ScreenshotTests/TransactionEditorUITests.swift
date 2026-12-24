@@ -143,7 +143,10 @@ final class TransactionEditorUITests: XCTestCase {
         XCTAssertTrue(contents.waitForExistence(timeout: 5), "No field for the key file.")
         focus(contents)
         let seed = (0..<32).map { _ in String(format: "%02x", UInt8.random(in: 0...255)) }.joined()
-        contents.typeText(#"{"type": "PaymentSigningKeyShelley_ed25519", "description": "Payment Signing Key", "cborHex": "5820\#(seed)"}"#)
+        let envelope = #"{"type": "PaymentSigningKeyShelley_ed25519", "description": "Payment Signing Key", "cborHex": "5820\#(seed)"}"#
+        contents.typeText(envelope)
+        // On visionOS the last characters arrive after typeText returns.
+        wait(for: [expectation(for: NSPredicate(format: "value == %@", envelope), evaluatedWith: contents)], timeout: 15)
         let addButton = app.buttons["Add"].firstMatch
         XCTAssertTrue(addButton.isEnabled, "Add is off with a key file given.")
         save("signing-key-from-file")
