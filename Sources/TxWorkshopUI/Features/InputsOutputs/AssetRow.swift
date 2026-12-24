@@ -6,32 +6,69 @@ import TxWorkshopEngine
 /// A native asset: its readable name, fingerprint and quantity.
 struct AssetRow: View {
     let asset: AssetDetail
+    @Environment(\.horizontalSizeClass) private var sizeClass
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline) {
-            VStack(alignment: .leading, spacing: TWSpacing.xxs) {
-                Text(verbatim: title)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                if let caption {
-                    Text(caption)
-                        .font(.caption)
-                        .foregroundStyle(TWColor.secondaryText)
+        Group {
+            if sizeClass == .compact {
+                // A large quantity beside the ids would break mid-number: it
+                // gets a line of its own.
+                VStack(alignment: .leading, spacing: TWSpacing.xxs) {
+                    HStack(alignment: .firstTextBaseline) {
+                        names
+                        Spacer()
+                        explorerLink
+                    }
+                    amount.frame(maxWidth: .infinity, alignment: .trailing)
+                    identifiers
                 }
-                if let fingerprint = asset.fingerprint {
-                    CopyableBytes(fingerprint)
-                        .foregroundStyle(TWColor.secondaryText)
+            } else {
+                HStack(alignment: .firstTextBaseline) {
+                    VStack(alignment: .leading, spacing: TWSpacing.xxs) {
+                        names
+                        identifiers
+                    }
+                    Spacer()
+                    explorerLink
+                    amount
                 }
-                CopyableBytes(asset.policyID)
-                    .foregroundStyle(TWColor.secondaryText)
             }
-            Spacer()
-            ExplorerLinkButton(item: ExplorerItem.asset(policy: asset.policyID, name: asset.assetNameHex))
-            quantity
-                .font(TWFont.figure)
-                .foregroundStyle(asset.quantityValue < 0 ? TWColor.failure : Color.primary)
         }
         .accessibilityElement(children: .contain)
+    }
+
+    private var names: some View {
+        VStack(alignment: .leading, spacing: TWSpacing.xxs) {
+            Text(verbatim: title)
+                .lineLimit(1)
+                .truncationMode(.middle)
+            if let caption {
+                Text(caption)
+                    .font(.caption)
+                    .foregroundStyle(TWColor.secondaryText)
+            }
+        }
+    }
+
+    @ViewBuilder private var identifiers: some View {
+        if let fingerprint = asset.fingerprint {
+            CopyableBytes(fingerprint)
+                .foregroundStyle(TWColor.secondaryText)
+        }
+        CopyableBytes(asset.policyID)
+            .foregroundStyle(TWColor.secondaryText)
+    }
+
+    private var explorerLink: some View {
+        ExplorerLinkButton(item: ExplorerItem.asset(policy: asset.policyID, name: asset.assetNameHex))
+    }
+
+    private var amount: some View {
+        quantity
+            .font(TWFont.figure)
+            .lineLimit(1)
+            .minimumScaleFactor(0.75)
+            .foregroundStyle(asset.quantityValue < 0 ? TWColor.failure : Color.primary)
     }
 
     private var title: String {

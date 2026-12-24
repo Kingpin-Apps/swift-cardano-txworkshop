@@ -6,6 +6,7 @@ import TxWorkshopEngine
 /// One input, and what it spends once it has been looked up.
 struct InputRow: View {
     let input: InputDetail
+    @Environment(\.horizontalSizeClass) private var sizeClass
 
     var body: some View {
         if let output = input.output {
@@ -33,24 +34,51 @@ struct InputRow: View {
         }
     }
 
+    @ViewBuilder
     private func summary(_ output: OutputDetail?) -> some View {
-        HStack(alignment: .firstTextBaseline) {
+        if sizeClass == .compact {
+            // One line has no room for the status beside the id, its buttons
+            // and the amount: it gets a line of its own with the amount.
             VStack(alignment: .leading, spacing: TWSpacing.xxs) {
-                TWBytesText(input.id, font: TWFont.bytesSmall)
-                InputStatusLabel(status: input.status)
+                HStack(alignment: .firstTextBaseline) {
+                    TWBytesText(input.id, font: TWFont.bytesSmall)
+                    Spacer()
+                    buttons
+                }
+                if output != nil || input.status != .unresolved {
+                    HStack(alignment: .firstTextBaseline) {
+                        InputStatusLabel(status: input.status)
+                        Spacer()
+                        if let output { amount(output) }
+                    }
+                }
             }
-            Spacer()
-            CopyButton(text: input.id)
-            ExplorerLinkButton(item: ExplorerItem.transaction(input.transactionID))
-            if let output {
-                // The amount stays on one line; the id gives way first.
-                Text(verbatim: TWFormat.ada(output.lovelace))
-                    .font(TWFont.figure)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.75)
-                    .layoutPriority(1)
+        } else {
+            HStack(alignment: .firstTextBaseline) {
+                VStack(alignment: .leading, spacing: TWSpacing.xxs) {
+                    TWBytesText(input.id, font: TWFont.bytesSmall)
+                    InputStatusLabel(status: input.status)
+                }
+                Spacer()
+                buttons
+                if let output { amount(output) }
             }
         }
+    }
+
+    @ViewBuilder
+    private var buttons: some View {
+        CopyButton(text: input.id)
+        ExplorerLinkButton(item: ExplorerItem.transaction(input.transactionID))
+    }
+
+    /// The amount stays on one line; the id gives way first.
+    private func amount(_ output: OutputDetail) -> some View {
+        Text(verbatim: TWFormat.ada(output.lovelace))
+            .font(TWFont.figure)
+            .lineLimit(1)
+            .minimumScaleFactor(0.75)
+            .layoutPriority(1)
     }
 }
 

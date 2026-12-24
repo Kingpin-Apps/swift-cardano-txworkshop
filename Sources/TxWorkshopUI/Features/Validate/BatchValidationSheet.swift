@@ -73,7 +73,9 @@ struct BatchValidationSheet: View {
             .fileExporter(isPresented: $isExporting, document: summary, contentType: .markdown, defaultFilename: String(localized: "Batch Validation", bundle: #bundle)) { _ in }
             .task { await run() }
         }
+        #if os(macOS)
         .frame(minWidth: 520, idealWidth: 620, minHeight: 420, idealHeight: 560)
+        #endif
     }
 
     private func run() async {

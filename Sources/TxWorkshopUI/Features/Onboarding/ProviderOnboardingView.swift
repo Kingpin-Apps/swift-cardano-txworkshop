@@ -109,7 +109,9 @@ public struct ProviderOnboardingView: View {
                 }
             }
         }
+        #if os(macOS)
         .frame(minWidth: 460, minHeight: 520)
+        #endif
     }
 
     private func binding(for network: CardanoNetwork) -> Binding<Bool> {
