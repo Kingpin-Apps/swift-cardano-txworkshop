@@ -35,7 +35,7 @@ let package = Package(
         .package(url: "https://github.com/Kingpin-Apps/swift-cardano-txvalidator.git", from: "0.6.5"),
         .package(url: "https://github.com/Kingpin-Apps/swift-cardano-explorers.git", from: "0.1.5"),
         .package(url: "https://github.com/Kingpin-Apps/swift-cddl.git", from: "0.3.0"),
-        .package(url: "https://github.com/Kingpin-Apps/swift-cardano-uplc.git", from: "0.8.4"),
+        .package(url: "https://github.com/Kingpin-Apps/swift-cardano-uplc.git", from: "0.9.0"),
         .package(url: "https://github.com/attaswift/BigInt.git", from: "6.0.0"),
         .package(url: "https://github.com/Kingpin-Apps/swift-cardano-txbuilder.git", from: "2.0.7"),
         .package(url: "https://github.com/Kingpin-Apps/swift-cardano-cips.git", from: "0.5.2"),

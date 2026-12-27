@@ -463,9 +463,10 @@ public actor ScriptDebugger {
     ) async -> Labels {
         var arguments: [PlutusData] = []
         var term = prepared.applied.term
-        while case .apply(let function, .constant(.data(let data))) = term {
+        while case .apply(let function, let argument) = term,
+              case .constant(.data(let data)) = argument.value {
             arguments.insert(data, at: 0)
-            term = function
+            term = function.value
         }
         var labels = Labels()
         guard let context = arguments.last else { return labels }

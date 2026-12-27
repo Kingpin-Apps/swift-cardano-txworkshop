@@ -66,21 +66,21 @@ struct BoundedTermPrinter {
         case .lambda(_, let body):
             // A chain of lambdas stays on one line: (lam (lam (lam …
             open("(lam", indent: indent, inline: inline)
-            if case .lambda = body { print(body, indent: indent, inline: true) } else { print(body, indent: indent + 1) }
+            if case .lambda = body.value { print(body.value, indent: indent, inline: true) } else { print(body.value, indent: indent + 1) }
             emit(")")
         case .apply(let function, let argument):
             // The function follows the bracket; a short argument stays beside it.
             open("[", indent: indent, inline: inline)
-            print(function, indent: indent + 1, inline: true)
-            print(argument, indent: indent + 1, inline: Self.isAtom(argument))
+            print(function.value, indent: indent + 1, inline: true)
+            print(argument.value, indent: indent + 1, inline: Self.isAtom(argument.value))
             emit("]")
         case .delay(let body):
             open("(delay", indent: indent, inline: inline)
-            print(body, indent: indent + 1, inline: true)
+            print(body.value, indent: indent + 1, inline: true)
             emit(")")
         case .force(let body):
             open("(force", indent: indent, inline: inline)
-            print(body, indent: indent + 1, inline: true)
+            print(body.value, indent: indent + 1, inline: true)
             emit(")")
         case .constant(let constant):
             open("(con \(Self.constant(constant)))", indent: indent, inline: inline)
@@ -94,7 +94,7 @@ struct BoundedTermPrinter {
             emit(")")
         case .case(let scrutinee, let branches):
             open("(case", indent: indent, inline: inline)
-            print(scrutinee, indent: indent + 1)
+            print(scrutinee.value, indent: indent + 1)
             for branch in branches where !full { print(branch, indent: indent + 1) }
             emit(")")
         }
