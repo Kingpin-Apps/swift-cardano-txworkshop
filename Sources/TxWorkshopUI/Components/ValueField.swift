@@ -147,7 +147,7 @@ struct AnchorHashField: View {
         Task {
             defer { isHashing = false }
             do {
-                hash = try await ValueReader.anchorHash(downloading: url).value
+                hash = try await AnchorVerifier().hash(downloading: url)
             } catch {
                 problem = String(describing: error)
             }
