@@ -84,6 +84,8 @@ public struct SchemaReport: Sendable, Equatable {
 public struct SchemaIssue: Sendable, Equatable, Identifiable {
     public enum Kind: Sendable, Equatable {
         case mismatch, malformedDocument, invalidSchema, unsupported
+        /// The check was too large and stopped early: the document is not proven either way.
+        case limitReached
 
         init(_ kind: ValidationIssue.Kind) {
             switch kind {
@@ -91,6 +93,7 @@ public struct SchemaIssue: Sendable, Equatable, Identifiable {
             case .malformedDocument: self = .malformedDocument
             case .invalidSchema: self = .invalidSchema
             case .unsupported: self = .unsupported
+            case .limitReached: self = .limitReached
             }
         }
     }
