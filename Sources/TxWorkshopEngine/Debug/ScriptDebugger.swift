@@ -225,7 +225,7 @@ public actor ScriptDebugger {
                 for event in session.lastEvents {
                     switch event {
                     case .builtin(let function, _): builtins.insert("\(function)")
-                    case .log(let message) where !traces.contains(message): traces.append(message)
+                    case .log(let message) where !traces.contains(DisplayText.visible(message, keepsLineBreaks: true)): traces.append(DisplayText.visible(message, keepsLineBreaks: true))
                     default: break
                     }
                 }
@@ -345,7 +345,7 @@ public actor ScriptDebugger {
         return DebugSnapshot(
             step: session.stepIndex, phase: phase, variables: variables, frames: frames,
             consumed: RedeemerOutcome.Budget(memory: consumed.mem, steps: consumed.cpu),
-            logs: session.logs, events: session.lastEvents.compactMap(describe), stoppedAt: stoppedAt
+            logs: session.logs.map { DisplayText.visible($0, keepsLineBreaks: true) }, events: session.lastEvents.compactMap(describe), stoppedAt: stoppedAt
         )
     }
 
@@ -411,7 +411,7 @@ public actor ScriptDebugger {
     static func describe(_ event: CEKEvent) -> String? {
         switch event {
         case .builtin(let function, let cost): "\(function): \(cost.cpu) steps, \(cost.mem) memory"
-        case .log(let message): "trace: \(message)"
+        case .log(let message): "trace: \(DisplayText.visible(message, keepsLineBreaks: true))"
         case .finished: "finished"
         case .failed(let error): "failed: \(error)"
         case .compute, .returning: nil

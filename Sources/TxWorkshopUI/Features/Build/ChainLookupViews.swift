@@ -438,7 +438,7 @@ struct OpenActionPicker: View {
                         .foregroundStyle(TWColor.secondaryText)
                 }
                 if let url = action.anchorURL {
-                    Text(verbatim: url)
+                    Text(verbatim: DisplayText.visible(url))
                         .font(.caption)
                         .foregroundStyle(TWColor.secondaryText)
                         .lineLimit(1)

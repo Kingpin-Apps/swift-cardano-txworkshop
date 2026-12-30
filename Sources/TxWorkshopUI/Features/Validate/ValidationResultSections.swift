@@ -13,15 +13,23 @@ struct ValidationResultSections: View {
     var body: some View {
         Section {
             Label {
-                if outcome.isValid {
+                switch outcome.verdict {
+                case .valid:
                     Text(AttributedString(localized: "Valid, with ^[\(outcome.warnings.count) warning](inflect: true).", bundle: #bundle))
-                } else {
+                case .notFullyChecked:
+                    VStack(alignment: .leading, spacing: TWSpacing.xxs) {
+                        Text("Not fully checked", bundle: #bundle)
+                        Text(AttributedString(localized: "No errors found, but ^[\(outcome.unchecked.count) check](inflect: true) could not be made. The ledger may still refuse it.", bundle: #bundle))
+                            .font(.callout)
+                            .foregroundStyle(TWColor.secondaryText)
+                    }
+                case .notValid:
                     Text(AttributedString(localized: "Not valid: ^[\(outcome.errors.count) error](inflect: true) and ^[\(outcome.warnings.count) warning](inflect: true).", bundle: #bundle))
                 }
             } icon: {
-                Image(systemName: outcome.isValid ? "checkmark.seal" : "xmark.seal")
+                Image(systemName: outcome.verdict.sealSymbol)
             }
-            .labelStyle(.status(outcome.isValid ? TWColor.success : TWColor.failure))
+            .labelStyle(.status(outcome.verdict.color))
             TWFieldRow(LocalizedStringResource("Ran", bundle: #bundle)) {
                 Text(outcome.ranAt, format: .relative(presentation: .named))
             }
@@ -66,9 +74,9 @@ struct FindingRow: View {
                 Text(verbatim: finding.title)
                     .fontWeight(.medium)
             } icon: {
-                Image(systemName: finding.isWarning ? "exclamationmark.triangle" : "xmark.octagon")
+                Image(systemName: finding.isUnchecked ? "questionmark.circle" : finding.isWarning ? "exclamationmark.triangle" : "xmark.octagon")
                     .foregroundStyle(finding.isWarning ? TWColor.warning : TWColor.failure)
-                    .accessibilityLabel(finding.isWarning ? Text("Warning", bundle: #bundle) : Text("Error", bundle: #bundle))
+                    .accessibilityLabel(finding.isUnchecked ? Text("Not checked", bundle: #bundle) : finding.isWarning ? Text("Warning", bundle: #bundle) : Text("Error", bundle: #bundle))
             }
             Text(verbatim: finding.message)
                 .textSelection(.enabled)
@@ -97,6 +105,32 @@ struct FindingRow: View {
                     .buttonStyle(.borderless)
                 }
             }
+        }
+    }
+}
+
+extension ValidationVerdict {
+    var sealSymbol: String {
+        switch self {
+        case .valid: "checkmark.seal"
+        case .notFullyChecked: "exclamationmark.triangle"
+        case .notValid: "xmark.seal"
+        }
+    }
+
+    var color: Color {
+        switch self {
+        case .valid: TWColor.success
+        case .notFullyChecked: TWColor.warning
+        case .notValid: TWColor.failure
+        }
+    }
+
+    var title: Text {
+        switch self {
+        case .valid: Text("Valid", bundle: #bundle)
+        case .notFullyChecked: Text("Not fully checked", bundle: #bundle)
+        case .notValid: Text("Not valid", bundle: #bundle)
         }
     }
 }

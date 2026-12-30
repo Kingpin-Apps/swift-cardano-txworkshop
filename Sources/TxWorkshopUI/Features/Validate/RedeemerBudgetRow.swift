@@ -16,9 +16,7 @@ struct RedeemerBudgetRow: View {
                     Text(verbatim: "\(redeemer.tag) \(redeemer.index)")
                         .fontWeight(.medium)
                 } icon: {
-                    Image(systemName: redeemer.passed ? "checkmark.circle" : "xmark.circle")
-                        .foregroundStyle(redeemer.passed ? TWColor.success : TWColor.failure)
-                        .accessibilityLabel(redeemer.passed ? Text("Passes", bundle: #bundle) : Text("Fails", bundle: #bundle))
+                    RedeemerStatusImage(redeemer: redeemer)
                 }
                 Spacer()
                 if let purpose = redeemer.purpose {
@@ -38,7 +36,7 @@ struct RedeemerBudgetRow: View {
                     title: LocalizedStringResource("Steps", bundle: #bundle),
                     used: consumed.steps, declared: redeemer.declared?.steps
                 )
-            } else {
+            } else if !redeemer.isInconclusive {
                 Text("No budget: the protocol parameters have no cost model for this script.", bundle: #bundle)
                     .font(.caption)
                     .foregroundStyle(TWColor.secondaryText)
@@ -82,6 +80,23 @@ struct RedeemerBudgetRow: View {
     }
 }
 
+/// Whether a script passes, fails, or could not be run to its end.
+struct RedeemerStatusImage: View {
+    let redeemer: RedeemerOutcome
+
+    var body: some View {
+        if redeemer.isInconclusive {
+            Image(systemName: "questionmark.circle")
+                .foregroundStyle(TWColor.warning)
+                .accessibilityLabel(Text("Not checked", bundle: #bundle))
+        } else {
+            Image(systemName: redeemer.passed ? "checkmark.circle" : "xmark.circle")
+                .foregroundStyle(redeemer.passed ? TWColor.success : TWColor.failure)
+                .accessibilityLabel(redeemer.passed ? Text("Passes", bundle: #bundle) : Text("Fails", bundle: #bundle))
+        }
+    }
+}
+
 /// What a script used of what its redeemer declares; over the declared
 /// units shows in red, because the ledger stops the script there.
 struct BudgetBar: View {
@@ -113,7 +128,7 @@ struct BudgetBar: View {
             ProgressView(value: fraction)
                 .tint(isOver ? TWColor.failure : fraction > 0.9 ? TWColor.warning : TWColor.success)
             if isOver, let declared {
-                Text("Over by \(used - declared, format: .number): the ledger stops the script at its declared units.", bundle: #bundle)
+                Text("Over by \(used.subtractingReportingOverflow(declared).partialValue, format: .number): the ledger stops the script at its declared units.", bundle: #bundle)
                     .font(.caption)
             }
         }

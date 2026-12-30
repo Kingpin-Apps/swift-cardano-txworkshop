@@ -11,11 +11,11 @@ struct AnchorLine: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: TWSpacing.xxs) {
-            if let link = URL(string: url), link.scheme == "https" || link.scheme == "http" {
-                Link(destination: link) { TWBytesText(url, font: TWFont.bytesSmall) }
+            if let link = URL(string: url), ["https", "http"].contains(link.scheme?.lowercased()) {
+                Link(destination: link) { TWBytesText(DisplayText.visible(url), font: TWFont.bytesSmall) }
                     .buttonStyle(.borderless)
             } else {
-                TWBytesText(url, font: TWFont.bytesSmall)
+                TWBytesText(DisplayText.visible(url), font: TWFont.bytesSmall)
             }
             if let hash {
                 HStack {

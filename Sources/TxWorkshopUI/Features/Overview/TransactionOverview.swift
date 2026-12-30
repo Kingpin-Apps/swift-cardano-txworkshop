@@ -28,6 +28,7 @@ struct TransactionOverview: View {
                 } header: {
                     Text("Transaction", bundle: #bundle)
                 }
+                TermsSection(inspection: inspection)
                 ValiditySection(validity: inspection.validity)
             }
             NetworkSection(document: document)

@@ -29,6 +29,14 @@ struct TransactionReportTests {
         #expect(TransactionReport.cell("a|b\nc") == "a\\|b c")
     }
 
+    @Test("A cell's text cannot end the cell, format the report or hide characters", arguments: [
+        ("a\\|b", #"a\\\|b"#), ("a\rb", "a b"), ("<img src=x>", #"\<img src=x\>"#), ("![](http://e/)", #"\!\[\](http\://e/)"#),
+        ("`x` *y*", #"\`x\` \*y\*"#), ("a\u{202E}b", #"a\\u{202E}b"#), ("tx_body", "tx_body"), ("_x_", #"\_x\_"#), ("", "—"),
+    ])
+    func cells(text: String, cell: String) {
+        #expect(TransactionReport.cell(text) == cell)
+    }
+
     @Test("JSON carries the id, CBOR, validator view and facts")
     func json() async throws {
         let report = try await Self.report()

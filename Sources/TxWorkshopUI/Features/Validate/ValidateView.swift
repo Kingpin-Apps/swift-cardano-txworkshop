@@ -26,7 +26,7 @@ struct ValidateView: View {
     }
 
     private var outcome: ValidationOutcome? {
-        run.value ?? session.validation(for: document.content.transaction)
+        session.validation(for: document.content).flatMap { $0.mode == mode ? $0 : nil }
     }
 
     private struct RequirementsKey: Equatable {
@@ -55,7 +55,7 @@ struct ValidateView: View {
                             .opacity(run.isLoading ? 0 : 1)
                             .overlay { if run.isLoading { ProgressView() } }
                     }
-                    .disabled(run.isLoading || requirements?.needsProtocolParameters != false)
+                    .disabled(run.isLoading || requirements == nil || document.content.chainContext == nil)
                     .accessibilityIdentifier("runValidation")
                 } footer: {
                     switch mode {
@@ -158,7 +158,11 @@ struct ValidateView: View {
             requirements = found
             // A transaction whose inputs are all spent is most likely on
             // chain already: judge it as written.
-            if found?.allInputsSpent == true, run.value == nil { mode = .asWritten }
+            if let recorded = session.validation(for: document.content) {
+                mode = recorded.mode
+            } else if found?.allInputsSpent == true {
+                mode = .asWritten
+            }
         }
     }
 
@@ -178,15 +182,19 @@ struct ValidateView: View {
         guard let bytes = document.content.transaction, let snapshot = document.content.chainContext else { return }
         let network = document.content.network
         let mode = mode
+        let subject = WorkshopSession.ValidationSubject(document.content)
         run = .loading
         Task {
             do {
                 let outcome = try await TransactionValidation().validate(bytes, snapshot: snapshot, network: network, mode: mode)
                 run = .loaded(outcome)
-                session.record(outcome, for: bytes)
+                session.record(outcome, for: subject)
                 let id = (try? await TransactionInspector().inspect(bytes).id) ?? ""
+                // The history is the document's transaction's, which may have
+                // been replaced meanwhile.
+                guard document.content.transaction == bytes else { return }
                 let record = ValidationRecord(
-                    ranAt: outcome.ranAt, errorCount: outcome.errors.count, warningCount: outcome.warnings.count,
+                    ranAt: outcome.ranAt, errorCount: outcome.errors.count, warningCount: outcome.warnings.count, verdict: outcome.verdict,
                     report: try? ValidationReport(transactionID: id, network: network, outcome: outcome).json()
                 )
                 document.update(

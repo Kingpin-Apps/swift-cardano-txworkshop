@@ -143,8 +143,8 @@ private struct CBORWorkspace: View {
                 }
             }
         }
-        .task(id: MarkerKey(exploration: exploration.id, validated: session.validation(for: exploration.bytes)?.ranAt)) {
-            markers = CBORMarkers(outcome: session.validation(for: exploration.bytes), exploration: exploration)
+        .task(id: MarkerKey(exploration: exploration.id, validated: validation?.ranAt)) {
+            markers = CBORMarkers(outcome: validation, exploration: exploration)
         }
         .onChange(of: session.cborFieldFocus, initial: true) { _, fieldPath in
             guard let fieldPath else { return }
@@ -158,6 +158,11 @@ private struct CBORWorkspace: View {
         .sheet(item: $editing) { request in
             HexEditSheet(document: document, request: request, undoManager: undoManager)
         }
+    }
+
+    /// The latest validation, if it judged the bytes explored here.
+    private var validation: ValidationOutcome? {
+        exploration.bytes == document.content.transaction ? session.validation(for: document.content) : nil
     }
 
     private struct MarkerKey: Equatable {

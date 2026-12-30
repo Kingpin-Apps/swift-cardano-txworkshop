@@ -94,8 +94,10 @@ struct LookupTests {
         ])
         #expect(AssetNames.cip25Names(v2) == [policy + "0102": "Long name"])
 
-        let names = AssetNames(metadata: [721: v1], registry: [TokenInfo(subject: policy + Data("Nami".utf8).hex, name: "Registry name")])
-        #expect(names[policy + Data("Nami".utf8).hex]?.source == .cip25)
+        let subject = policy + Data("Nami".utf8).hex
+        #expect(AssetNames(metadata: [721: v1], registry: [], minted: [subject])[subject]?.source == .cip25)
+        let registry = [TokenInfo(subject: subject, name: "Registry name")]
+        #expect(AssetNames(metadata: [721: v1], registry: registry, minted: [subject])[subject]?.source == .registry)
     }
 }
 

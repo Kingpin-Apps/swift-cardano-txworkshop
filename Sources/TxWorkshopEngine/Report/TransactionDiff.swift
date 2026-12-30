@@ -3,10 +3,10 @@ import Foundation
 /// What changed from one transaction to another.
 public struct TransactionDiff: Sendable, Equatable {
     public enum Relation: Sendable, Equatable {
-        /// Everything the inspector reads is the same.
+        /// The same bytes.
         case identical
-        /// The same body, and so the same id; only the witnesses differ, as
-        /// between an unsigned transaction and its signed copy.
+        /// The same body, and so the same id; only what is outside it differs,
+        /// such as the witnesses of an unsigned transaction and its signed copy.
         case sameBody
         /// Different transactions.
         case different

@@ -167,15 +167,21 @@
         }
       }
     },
+    "%lld (a test network)" : {
+
+    },
+    "%lld (mainnet)" : {
+
+    },
     "%lld entries" : {
 
     },
-    "%lld errors, %lld warnings" : {
+    "%lld errors, %lld warnings, %lld not checked" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "%1$lld errors, %2$lld warnings"
+            "value" : "%1$lld errors, %2$lld warnings, %3$lld not checked"
           }
         }
       }
@@ -388,6 +394,9 @@
 
     },
     "Already spent" : {
+
+    },
+    "Also agreed to" : {
 
     },
     "Always Use" : {
@@ -618,6 +627,9 @@
 
     },
     "Collateral Return" : {
+
+    },
+    "Collateral at risk" : {
 
     },
     "Collateral inputs, one per line" : {
@@ -1380,6 +1392,9 @@
     "Markdown Report" : {
 
     },
+    "Marked as failing: its collateral is taken, and nothing else in it happens." : {
+
+    },
     "Matches `%@` in the %@ schema." : {
       "localizations" : {
         "en" : {
@@ -1453,6 +1468,9 @@
     "Network" : {
 
     },
+    "Network id" : {
+
+    },
     "Never" : {
 
     },
@@ -1501,6 +1519,9 @@
     "No datum" : {
 
     },
+    "No errors found, but ^[%lld check](inflect: true) could not be made. The ledger may still refuse it." : {
+
+    },
     "No governance actions are open for votes." : {
 
     },
@@ -1541,6 +1562,9 @@
 
     },
     "Not found, or already spent" : {
+
+    },
+    "Not fully checked" : {
 
     },
     "Not hex: use pairs of 0–9 and a–f." : {
@@ -2090,7 +2114,7 @@
     "Running with an edited redeemer. The transaction is unchanged." : {
 
     },
-    "Same body and id. Only the witnesses differ, as between an unsigned transaction and its signed copy." : {
+    "Same body and id. Only what is outside the body differs, as between an unsigned transaction and its signed copy." : {
 
     },
     "Save" : {
@@ -2643,6 +2667,9 @@
     "Treasury" : {
 
     },
+    "Treasury donation" : {
+
+    },
     "Treasury donation (lovelace)" : {
 
     },
@@ -2665,6 +2692,9 @@
 
     },
     "TxWorkshop reads the chain through a provider: to look up the outputs a transaction spends, fetch the protocol parameters and ledger state for validating, and submit. Without one you can still open, inspect and edit transactions offline." : {
+
+    },
+    "Unknown until its inputs are looked up" : {
 
     },
     "Unsigned Transaction" : {
@@ -2915,6 +2945,9 @@
     "^[%lld native asset](inflect: true)" : {
 
     },
+    "^[%lld output](inflect: true) on another network than the rest of the transaction." : {
+
+    },
     "^[%lld trace](inflect: true)" : {
 
     },
@@ -2959,6 +2992,9 @@
 
     },
     "float" : {
+
+    },
+    "gives %@ to the treasury" : {
 
     },
     "line %lld" : {

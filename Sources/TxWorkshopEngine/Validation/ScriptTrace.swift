@@ -130,7 +130,7 @@ struct TimelineObserver: CEKObserver {
             uses[name] = use
             addEvent(.init(id: events.count, step: step.index, kind: .builtin(name: name, memory: cost.mem, steps: cost.cpu), consumed: consumed))
         case .log(let message):
-            addEvent(.init(id: events.count, step: step.index, kind: .log(message), consumed: consumed))
+            addEvent(.init(id: events.count, step: step.index, kind: .log(DisplayText.visible(message, keepsLineBreaks: true)), consumed: consumed))
         case .finished, .failed:
             addSample(sample)
         }

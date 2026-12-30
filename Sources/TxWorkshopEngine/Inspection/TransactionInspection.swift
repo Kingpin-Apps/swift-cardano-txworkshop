@@ -24,6 +24,43 @@ public struct TransactionInspection: Sendable, Equatable {
     public let signers: [String]
     /// Each certificate, field by field.
     public var certificates: [CertificateDetail] = []
+    /// Each governance proposal, field by field.
+    public var proposals: [ProposalDetail] = []
+
+    /// The SHA-256 of the transaction's bytes, in hex: two transactions that
+    /// read the same can still be written differently, or differ in a part the
+    /// inspector does not show.
+    public internal(set) var digest = ""
+
+    /// What the transaction loses in collateral if its scripts fail: the total
+    /// it states, or its collateral inputs less the return. `nil` without
+    /// collateral, or while the inputs are not known.
+    public var collateralAtRisk: UInt64? {
+        if let total = view.totalCollateral { return UInt64(clamping: total) }
+        guard !collateralInputs.isEmpty else { return nil }
+        var sum: UInt64 = 0
+        for input in collateralInputs {
+            guard let output = input.output else { return nil }
+            sum = sum.addingReportingOverflow(output.lovelace).overflow ? .max : sum + output.lovelace
+        }
+        return sum - min(sum, collateralReturn?.lovelace ?? 0)
+    }
+
+    /// The network the transaction is on: the one its body names, else the one
+    /// most of its outputs' addresses are for.
+    private var isForMainnet: Bool? {
+        if let id = view.networkId { return id == 1 }
+        let onMainnet = outputs.count { $0.address.isMainnet }
+        return outputs.isEmpty || onMainnet * 2 == outputs.count ? nil : onMainnet * 2 > outputs.count
+    }
+
+    /// The outputs whose address is for another network than the transaction,
+    /// which the ledger refuses. All of them, when nothing says which network
+    /// is meant and they do not agree.
+    public var outputsOnAnotherNetwork: [OutputDetail] {
+        guard let isForMainnet else { return outputs }
+        return outputs.filter { $0.address.isMainnet != isForMainnet }
+    }
 
     public var view: TransactionView { summary.view }
 }

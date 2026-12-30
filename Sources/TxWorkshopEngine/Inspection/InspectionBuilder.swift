@@ -22,13 +22,20 @@ struct InspectionBuilder {
         self.view = view
         self.network = network
         self.chainContext = chainContext
-        self.names = AssetNames(metadata: Self.metadataEntries(of: transaction), registry: chainContext?.tokens ?? [])
+        self.names = AssetNames(metadata: Self.metadataEntries(of: transaction), registry: chainContext?.tokens ?? [], minted: Self.minted(by: transaction))
         var resolved: [String: UTxO] = [:]
         for hex in chainContext?.utxos ?? [] {
             guard let bytes = try? TxDocumentCodec.bytes(fromHex: hex), let utxo = try? UTxO.fromCBOR(data: bytes) else { continue }
             resolved[InputResolver.id(utxo.input)] = utxo
         }
         self.resolved = resolved
+    }
+
+    /// The assets `transaction` mints, as policy id and asset name in hex.
+    private static func minted(by transaction: Transaction) -> Set<String> {
+        Set((transaction.transactionBody.mint?.data ?? [:]).flatMap { policy, asset in
+            asset.data.filter { $0.value > 0 }.map { policy.payload.hex + $0.key.payload.hex }
+        })
     }
 
     /// Script listings longer than this are cut short; the full script is
@@ -57,6 +64,9 @@ struct InspectionBuilder {
             signers: signers(witnesses),
             certificates: (body.certificates?.asList ?? []).enumerated().map {
                 CertificateDetail.of($1, index: $0 + 1, network: network)
+            },
+            proposals: (body.proposalProcedures?.elementsOrdered ?? []).enumerated().map {
+                ProposalDetail.of($1, index: $0 + 1, network: network)
             }
         )
     }
@@ -263,7 +273,7 @@ struct InspectionBuilder {
     static func message(_ value: TransactionMetadatum) -> String? {
         guard case .map(let map) = value, case .list(let lines)? = map[.text("msg")] else { return nil }
         let text = lines.compactMap { line -> String? in
-            if case .text(let text) = line { return text }
+            if case .text(let text) = line { return DisplayText.visible(text) }
             return nil
         }
         return text.isEmpty ? nil : text.joined(separator: "\n")

@@ -139,7 +139,7 @@
         </figure>
 
         <h3 id="certificates">Certificates and governance</h3>
-        <p>Certificates &amp; Governance shows every field of each certificate, as Build asks for them: a pool registration's id, cold and VRF key hashes, pledge, cost, margin, reward account, owners, relays and metadata; a delegation's stake address, pool and DRep; deposits, refunds and anchors. The transaction's votes and proposals are listed there too.</p>
+        <p>Certificates &amp; Governance shows every field of each certificate, as Build asks for them: a pool registration's id, cold and VRF key hashes, pledge, cost, margin, reward account, owners, relays and metadata; a delegation's stake address, pool and DRep; deposits, refunds and anchors. The transaction's votes are listed there too, and its proposals, each with what it does if enacted: the amounts and accounts a treasury withdrawal pays, the parameters, committee members, constitution or protocol version it changes.</p>
 
         <h3 id="cbor">CBOR and CDDL</h3>
         <p><strong>CBOR</strong> ties every item of the transaction to its bytes and names each field. Encoding that isn't canonical is flagged. <strong>CDDL</strong> checks any item against the ledger's schema for its era.</p>
@@ -150,7 +150,7 @@
         </figure>
 
         <h3 id="comparing">Comparing transactions</h3>
-        <p><strong>Compare With…</strong>, in the toolbar, sets the document's transaction beside another: paste hex, base64 or a text envelope, or open a transaction file. The changes are grouped by section and read from this document to the other, each as what it was and what it is now. Two copies of one transaction, one unsigned and one signed, show as the same body and id with only the witnesses different.</p>
+        <p><strong>Compare With…</strong>, in the toolbar, sets the document's transaction beside another: paste hex, base64 or a text envelope, or open a transaction file. The changes are grouped by section and read from this document to the other, each as what it was and what it is now. Two copies of one transaction, one unsigned and one signed, show as the same body and id with only the witnesses different. Only two copies with the same bytes are called identical.</p>
 
         <h3 id="explorers">Block explorers</h3>
         <p>The small arrow next to a transaction id, address, stake account, pool, DRep, governance action or asset opens it in your block explorer. Choose it in <strong>Settings</strong>: Cardanoscan, Cexplorer, AdaStat, DRepTalk, eUTxO, Pool PM or PoolTool. Where yours has no page for something, or no site for the network, another explorer that has one is used, and the link says which.</p>
@@ -165,12 +165,12 @@
         </ul>
 
         <h2 id="validating">Validating</h2>
-        <p><strong>Validate</strong> runs the ledger's Phase 1 rules and evaluates Plutus scripts, offline, from the document's chain data. You get each problem with its cause, the budget each redeemer used, a step-by-step script trace, and what-if runs with changed data. The ledger charges for the signed transaction, signatures included, so an unsigned one is also checked as it will be once every key it needs has signed: a fee that covers the unsigned bytes but not the signed ones is reported before you sign, since signing cannot fix it.</p>
+        <p><strong>Validate</strong> runs the ledger's Phase 1 rules and evaluates Plutus scripts, offline, from the document's chain data. You get each problem with its cause, the budget each redeemer used, a step-by-step script trace, and what-if runs with changed data. The ledger charges for the signed transaction, signatures included, so an unsigned one is also checked as it will be once every key it needs has signed: a fee that covers the unsigned bytes but not the signed ones is reported before you sign, since signing cannot fix it. When something needed is missing from the chain data, such as an input's UTxO, a pool's or account's state, or the protocol parameters, or a script stops at a limit of the app, the verdict is <em>Not fully checked</em>, with each thing that was not checked: never <em>Valid</em>.</p>
         <figure class="shot">
           <a href="../screenshots/mac-03-validate.webp"><img src="../screenshots/mac-03-validate.webp" width="1600" height="1001" loading="lazy" alt="Validate on the Mac: the result, and the memory and steps each redeemer's script used"></a>
           <figcaption>Validate, with each script's budget.</figcaption>
         </figure>
-        <p>After a run, <strong>Export Report</strong> saves it as Markdown or JSON. On the Mac, <strong>Batch Validate a Folder…</strong>, in Validate's toolbar, checks every transaction file in a folder against the document's network, each with its count of errors and warnings, and <strong>Export Summary…</strong> saves the lot as Markdown.</p>
+        <p>After a run, <strong>Export Report</strong> saves it as Markdown or JSON. On the Mac, <strong>Batch Validate a Folder…</strong>, in Validate's toolbar, checks every transaction file in a folder against the document's network, each with its verdict and its count of errors, warnings and things not checked, and <strong>Export Summary…</strong> saves the lot as Markdown.</p>
 
         <h3 id="debugger">The script debugger</h3>
         <p><strong>Debug Script</strong>, on a redeemer in Validate or in Scripts &amp; Datums, steps through that script's run with its real datum, redeemer and script context. <strong>Debug Failure</strong> opens at the step a failing run stops. You see the term being computed or the value being returned, the variables in scope, the work still on the stack, the budget used so far, and the traces.</p>

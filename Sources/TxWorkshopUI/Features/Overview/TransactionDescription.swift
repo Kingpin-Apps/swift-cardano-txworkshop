@@ -1,4 +1,5 @@
 import Foundation
+import TxWorkshopCore
 import TxWorkshopEngine
 
 /// A plain-English sentence saying what a transaction does.
@@ -31,6 +32,9 @@ enum TransactionDescription {
         }
         if !view.withdrawals.isEmpty {
             parts.append(inflected("withdraws rewards from ^[\(view.withdrawals.count) account](inflect: true)"))
+        }
+        if let donation = view.treasuryDonation {
+            parts.append(String(localized: "gives \(TWFormat.ada(donation)) to the treasury", bundle: #bundle))
         }
         let list = parts.formatted(.list(type: .and))
         return list.prefix(1).uppercased() + list.dropFirst() + "."

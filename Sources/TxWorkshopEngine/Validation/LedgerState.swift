@@ -16,6 +16,14 @@ struct LedgerState: Codable, Sendable {
     var currentEpoch: UInt64?
     /// The era's name, e.g. `conway`.
     var era: String?
+    // Absent in chain data saved before they were kept.
+    /// What could not be looked up, each with why.
+    var lookupFailures: [String]?
+    /// Inputs, as `<transaction id>#<index>`, that were looked up and are not
+    /// among the chain's UTxOs.
+    var missingInputs: [String]?
+    var guardrailsScript: GuardrailsScript?
+    var vrfKeysInUse: Set<String>?
 
     init(_ context: ValidationContext) {
         accountContexts = context.accountContexts
@@ -28,6 +36,10 @@ struct LedgerState: Codable, Sendable {
         treasuryValue = context.treasuryValue
         currentEpoch = context.currentEpoch
         era = context.era?.rawValue
+        lookupFailures = context.lookupFailures
+        missingInputs = context.missingInputRefs.map(InputResolver.id)
+        guardrailsScript = context.guardrailsScript
+        vrfKeysInUse = context.vrfKeysInUse
     }
 
     init() {}

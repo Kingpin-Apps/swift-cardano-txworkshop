@@ -141,9 +141,7 @@ private struct ComparisonRow: View {
         VStack(alignment: .leading, spacing: TWSpacing.xxs) {
             HStack(spacing: TWSpacing.xs) {
                 label.font(.caption).foregroundStyle(TWColor.secondaryText)
-                Image(systemName: run.passed ? "checkmark.circle" : "xmark.circle")
-                    .foregroundStyle(run.passed ? TWColor.success : TWColor.failure)
-                    .accessibilityLabel(run.passed ? Text("Passes", bundle: #bundle) : Text("Fails", bundle: #bundle))
+                RedeemerStatusImage(redeemer: run)
             }
             if let consumed = run.consumed {
                 Text("\(consumed.memory, format: .number) mem · \(consumed.steps, format: .number) steps", bundle: #bundle)

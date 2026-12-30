@@ -28,6 +28,7 @@ extension TransactionInspection {
         }
 
         add(.transaction, "id", "Transaction id", summary.id)
+        if !digest.isEmpty { add(.transaction, "digest", "SHA-256 of the bytes", digest) }
         add(.transaction, "eras", "Eras", summary.possibleEras)
         add(.transaction, "size", "Size", "\(summary.byteCount) bytes")
         add(.transaction, "fee", "Fee", TWFormat.ada(view.fee))
@@ -35,6 +36,7 @@ extension TransactionInspection {
         if let slot = validity.startSlot { add(.transaction, "validFrom", "Valid from slot", String(slot)) }
         if let slot = validity.endSlot { add(.transaction, "validUntil", "Valid until slot", String(slot)) }
         if let total = view.totalCollateral { add(.transaction, "totalCollateral", "Total collateral", TWFormat.ada(total)) }
+        if view.totalCollateral == nil, let risk = collateralAtRisk { add(.transaction, "collateralAtRisk", "Collateral at risk", TWFormat.ada(risk)) }
         if let networkID = view.networkId { add(.transaction, "networkId", "Network id", String(networkID)) }
         if let hash = view.scriptDataHash { add(.transaction, "scriptDataHash", "Script data hash", hash) }
         if let hash = view.auxiliaryDataHash { add(.transaction, "auxiliaryDataHash", "Auxiliary data hash", hash) }
@@ -74,12 +76,25 @@ extension TransactionInspection {
         for certificate in view.certificates {
             add(.certificates, String(certificate.index), "\(certificate.index): \(certificate.kind)", certificate.summary)
         }
+        for certificate in certificates {
+            for field in certificate.fields {
+                add(.certificates, "\(certificate.index).\(field.id)", "\(certificate.index): \(field.label)", field.value)
+            }
+        }
         for vote in view.votes {
             add(.votes, "\(vote.voter)|\(vote.govActionId)", "\(vote.voterRole) \(vote.voter) on \(vote.govActionId)", vote.vote)
+            if let url = vote.anchorURL {
+                add(.votes, "\(vote.voter)|\(vote.govActionId)|anchor", "\(vote.voterRole) \(vote.voter) rationale", [url, vote.anchorHash].compactMap(\.self).joined(separator: " · "))
+            }
         }
         for proposal in view.proposals {
-            add(.proposals, String(proposal.index), "\(proposal.index): \(proposal.actionType)",
-                "\(TWFormat.ada(proposal.deposit)) deposit · \(proposal.anchorURL)")
+            add(.proposals, String(proposal.index), "\(proposal.index)", proposal.actionType)
+            add(.proposals, "\(proposal.index).anchor", "\(proposal.index): Anchor", "\(proposal.anchorURL) · \(proposal.anchorHash)")
+        }
+        for proposal in proposals {
+            for field in proposal.fields {
+                add(.proposals, "\(proposal.index).\(field.id)", "\(proposal.index): \(field.label)", field.value)
+            }
         }
         for script in scripts {
             add(.scripts, script.hash, script.hash, "\(script.language) · \(script.size) bytes")
@@ -120,7 +135,9 @@ extension TransactionInspection {
     }
 
     private static func name(_ asset: AssetDetail) -> String {
-        asset.displayName ?? asset.assetName ?? (asset.fingerprint ?? asset.id)
+        // A name alone does not tell an asset from another that took it.
+        let id = asset.fingerprint ?? asset.id
+        return (asset.displayName ?? asset.assetName).map { "\($0) (\(id))" } ?? id
     }
 }
 

@@ -46,13 +46,19 @@ public struct TransactionValidation: Sendable {
     }
 
     /// Runs both phases. Phase 2 runs only when the transaction has
-    /// redeemers.
+    /// redeemers. What the snapshot lacks is reported as not checked, so an
+    /// incomplete one never gives a valid verdict.
     @concurrent
     public func validate(
         _ bytes: Data, snapshot: ChainContextSnapshot, network: CardanoNetwork?, mode: Mode
     ) async throws -> ValidationOutcome {
         let transaction = try Self.decode(bytes)
-        guard let parameters = Self.protocolParameters(snapshot) else { throw ValidationRunError.noProtocolParameters }
+        guard let parameters = Self.protocolParameters(snapshot) else {
+            return ValidationOutcome(ranAt: .now, mode: mode, issues: [UncheckedRules.finding(
+                "cannotCheckProtocolParameters", "transaction_body", "The chain data has no protocol parameters that can be read, so nothing was checked.",
+                hint: "Fetch chain data, or paste the protocol parameters."
+            )], redeemers: [])
+        }
         // Only the UTxOs this transaction spends, references or puts up as
         // collateral: a snapshot may hold others.
         let needed = Set(TxValidator().necessaryData(transaction: transaction).inputs.map { "\($0.transactionId)#\($0.index)" })
@@ -62,9 +68,12 @@ public struct TransactionValidation: Sendable {
 
         let slot: UInt64? = switch mode {
         case .now: snapshot.tipSlot
-        case .asWritten: body.validityStart.map { UInt64($0) } ?? body.ttl.map { UInt64(max(0, $0 - 1)) } ?? snapshot.tipSlot
+        case .asWritten: body.validityStart.map { UInt64($0) } ?? body.ttl.map { UInt64($0 > 0 ? $0 - 1 : 0) } ?? snapshot.tipSlot
         }
         let spent: [TransactionInput] = mode == .asWritten ? [] : (snapshot.spentInputs ?? []).compactMap(Self.input)
+        // As written, an input no longer on chain is most likely spent by this
+        // very transaction, which says nothing against it.
+        let absent = mode == .asWritten ? [] : (ledger.missingInputs ?? []).filter(needed.contains).compactMap(Self.input)
         let context = ValidationContext(
             resolvedInputs: utxos,
             spentInputRefs: spent,
@@ -79,19 +88,32 @@ public struct TransactionValidation: Sendable {
             potentialCommitteeMembers: ledger.potentialCommitteeMembers,
             treasuryValue: ledger.treasuryValue,
             currentEpoch: ledger.currentEpoch,
-            era: ledger.era.flatMap(Era.init(rawValue:)).map { transaction.possibleEras.clamp($0) }
+            era: ledger.era.flatMap(Era.init(rawValue:)).map { transaction.possibleEras.clamp($0) },
+            lookupFailures: ledger.lookupFailures ?? [],
+            missingInputRefs: absent,
+            guardrailsScript: ledger.guardrailsScript,
+            vrfKeysInUse: ledger.vrfKeysInUse,
+            forecast: Self.forecast(network)
         )
+        let unchecked = UncheckedRules(transaction: transaction, context: context, mode: mode, knowsSpentInputs: snapshot.spentInputs != nil)
         let phase1 = try await TxValidator().validatePhase1(transaction: transaction, protocolParams: parameters, context: context)
         let view = phase1.transactionView
+        // The validator takes an input that was not looked up for one that does
+        // not exist, once it was given any.
+        let unknown = Set(unchecked.unknownInputs.map(\.path))
         var issues = phase1.phase1Result.allIssues.map { ValidationFinding($0, phase: 1) }
+            .filter { $0.kind != "badInput" || !unknown.contains($0.fieldPath) }
+        issues += unchecked.findings
         if mode == .asWritten {
             issues = issues.map(Self.asWritten)
         }
 
         var redeemers: [RedeemerOutcome] = []
         if transaction.transactionWitnessSet.redeemers != nil {
+            // Scripts see what is spent and referred to, not the collateral.
+            let visible = Set((body.inputs.asArray + (body.referenceInputs?.asList ?? [])).map(InputResolver.id))
             let run = try await PhaseTwoRun.evaluate(
-                transaction: transaction, utxos: utxos, parameters: parameters, network: network, view: view
+                transaction: transaction, utxos: utxos.filter { visible.contains(InputResolver.id($0.input)) }, parameters: parameters, network: network, view: view
             )
             redeemers = run.redeemers
             issues += run.findings
@@ -138,6 +160,17 @@ public struct TransactionValidation: Sendable {
         snapshot?.protocolParameters.flatMap { try? JSONDecoder().decode(ProtocolParameters.self, from: $0) }
     }
 
+    /// How far ahead the ledger knows when a slot happens, on the networks
+    /// whose epochs are known.
+    static func forecast(_ network: CardanoNetwork?) -> ForecastParameters? {
+        switch network {
+        case .mainnet: .mainnet
+        case .preprod: .preprod
+        case .preview: .preview
+        default: nil
+        }
+    }
+
     static func input(_ id: String) -> TransactionInput? {
         let parts = id.split(separator: "#")
         guard parts.count == 2, let index = UInt16(parts[1]) else { return nil }
@@ -163,8 +196,18 @@ public struct ValidationOutcome: Sendable, Equatable, Codable {
     public let redeemers: [RedeemerOutcome]
 
     public var errors: [ValidationFinding] { issues.filter { !$0.isWarning } }
-    public var warnings: [ValidationFinding] { issues.filter(\.isWarning) }
-    public var isValid: Bool { errors.isEmpty }
+    /// What was left unchecked, for want of chain data or at a limit.
+    public var unchecked: [ValidationFinding] { issues.filter(\.isUnchecked) }
+    /// Advice about what was checked.
+    public var warnings: [ValidationFinding] { issues.filter { $0.isWarning && !$0.isUnchecked } }
+
+    public var verdict: ValidationVerdict {
+        if !errors.isEmpty { return .notValid }
+        return unchecked.isEmpty ? .valid : .notFullyChecked
+    }
+
+    /// Whether everything was checked and no error was found.
+    public var isValid: Bool { verdict == .valid }
 }
 
 /// One thing validation found.
@@ -179,6 +222,12 @@ public struct ValidationFinding: Sendable, Equatable, Identifiable, Codable {
     public let message: String
     public let hint: String?
     public let isWarning: Bool
+    /// Whether this says that a check was not made, rather than what one found.
+    public var isUnchecked: Bool {
+        guard isWarning else { return false }
+        return kind.hasPrefix("cannotCheck")
+            || ["chainLookupFailed", "scriptsNotEvaluated", "missingScript", "missingRedeemer", "unknown"].contains(kind)
+    }
     public var id: String { "\(phase)|\(kind)|\(fieldPath)|\(message)" }
 
     private enum CodingKeys: String, CodingKey {
@@ -218,6 +267,9 @@ public struct RedeemerOutcome: Sendable, Equatable, Identifiable, Codable {
     public let declared: Budget?
     public let logs: [String]
     public let error: String?
+    /// Whether the script did not run, or was stopped, through no fault of its
+    /// own, so that ``passed`` being `false` says nothing about it.
+    public private(set) var isInconclusive = false
     public var id: Int { position }
 
     public struct Budget: Sendable, Equatable, Codable {
