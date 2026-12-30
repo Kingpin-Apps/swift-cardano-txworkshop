@@ -45,6 +45,19 @@ struct BlueprintDataField: View {
         }
         .onChange(of: scriptHash, initial: true) { attachMatching() }
         if let form, let choice, let argument = role.argument(of: choice.validator) {
+            // The text is what is built. A form that shows something else must
+            // not stand in for it.
+            if !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, problems(form).isEmpty,
+                !BlueprintCatalog.agrees(form, with: text, role: role, in: blueprints) {
+                TWErrorText(String(localized: "The data to build with is not what this form shows. Use the form's values, or enter it as raw data to see what it is.", bundle: #bundle))
+                Button {
+                    apply(form.value)
+                } label: {
+                    Text("Use the Form's Values", bundle: #bundle).contentShape(.rect)
+                }
+                .buttonStyle(.borderless)
+                .accessibilityIdentifier("useFormValues-\(role.path)")
+            }
             Text(verbatim: "\(choice.blueprint.typeName(argument.schema) ?? role.path) · \(choice.validator.title)")
                 .font(.caption)
                 .foregroundStyle(TWColor.secondaryText)
@@ -119,6 +132,8 @@ struct BlueprintDataField: View {
         if !blueprints.contains(where: { $0.id == choice.stored.id }) { blueprints.append(choice.stored) }
         let current = text.trimmingCharacters(in: .whitespacesAndNewlines)
         var value = choice.blueprint.emptyValue(for: argument.schema)
+        // Digits that read two ways stay for the person to settle first.
+        if ValueReader.ambiguous(current) != nil { return }
         if !current.isEmpty, let hex = try? ValueReader.read(.plutusData, text: current, network: nil).value,
             let decoded = try? choice.blueprint.decode(cborHex: hex, as: argument.schema, path: role.path) {
             value = decoded

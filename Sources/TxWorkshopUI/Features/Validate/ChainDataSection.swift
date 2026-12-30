@@ -20,9 +20,7 @@ struct ChainDataSection: View {
     var body: some View {
         Section {
             if let snapshot = document.content.chainContext {
-                TWFieldRow(LocalizedStringResource("Fetched", bundle: #bundle)) {
-                    Text(snapshot.fetchedAt, format: .relative(presentation: .named))
-                }
+                ChainDataOriginRows(document: document, date: snapshot.fetchedAt)
                 if let slot = snapshot.tipSlot {
                     TWFieldRow(LocalizedStringResource("Tip slot", bundle: #bundle)) {
                         Text(slot, format: .number).font(TWFont.figure)

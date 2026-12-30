@@ -14,9 +14,15 @@ struct CIP21Section: View {
     @Environment(ProviderSettingsStore.self) private var providers
     @Environment(\.undoManager) private var undoManager
     @State private var report: LoadState<CIP21Report> = .idle
-    @State private var proposal: CIP21Rebuild.Result?
+    @State private var proposal: Proposal?
     @State private var isRebuilding = false
     @State private var rebuildProblem: String?
+
+    /// A rebuilt transaction, and the one it was built from.
+    private struct Proposal {
+        let original: Data
+        let result: CIP21Rebuild.Result
+    }
 
     var body: some View {
         Section {
@@ -40,15 +46,15 @@ struct CIP21Section: View {
         .confirmationDialog(
             Text("Rebuild for Hardware Wallets?", bundle: #bundle), isPresented: isProposing, titleVisibility: .visible,
             presenting: proposal
-        ) { result in
+        ) { proposal in
             Button {
-                apply(result)
+                apply(proposal)
             } label: {
                 Text("Rebuild", bundle: #bundle)
             }
             Button(role: .cancel) {} label: { Text("Cancel", bundle: #bundle) }
-        } message: { result in
-            Text(Self.message(result))
+        } message: { proposal in
+            Text(Self.message(proposal.result))
         }
     }
 
@@ -132,17 +138,25 @@ struct CIP21Section: View {
         Task {
             defer { isRebuilding = false }
             do {
-                proposal = try await CIP21Rebuild.rebuild(
+                let result = try await CIP21Rebuild.rebuild(
                     bytes, recipe: content.recipe, snapshot: content.chainContext, network: content.network,
                     provider: provider, apiKey: apiKey
                 )
+                guard document.content.transaction == bytes else { return }
+                proposal = Proposal(original: bytes, result: result)
             } catch {
                 rebuildProblem = String(describing: error)
             }
         }
     }
 
-    private func apply(_ result: CIP21Rebuild.Result) {
+    private func apply(_ proposal: Proposal) {
+        self.proposal = nil
+        guard document.content.transaction == proposal.original else {
+            rebuildProblem = String(localized: "The document's transaction changed, so it was not replaced. Rebuild it again.", bundle: #bundle)
+            return
+        }
+        let result = proposal.result
         document.update({ content in
             content.transaction = result.transaction
             // Every signature, kept or collected, signed the old id.
@@ -152,7 +166,6 @@ struct CIP21Section: View {
                 content.recipe = recipe
             }
         }, actionName: LocalizedStringResource("Rebuild for Hardware Wallets", bundle: #bundle), undoManager: undoManager)
-        proposal = nil
     }
 
     static func message(_ result: CIP21Rebuild.Result) -> String {
@@ -161,6 +174,9 @@ struct CIP21Section: View {
         case .recipe:
             lines.append(String(localized: "It is built again from its build form, for hardware wallets, spending the same inputs. The build form keeps building for hardware wallets.", bundle: #bundle))
         case .transaction:
+            if !result.formDifferences.isEmpty {
+                lines.append(String(localized: "The build form describes another transaction, so it was not used. These differ: \(result.formDifferences.joined(separator: ", ")).", bundle: #bundle))
+            }
             lines.append(String(localized: "It is built again from the transaction, for hardware wallets: the same inputs and outputs, with the change worked out again.", bundle: #bundle))
         }
         if result.fee == result.previousFee {
@@ -168,6 +184,7 @@ struct CIP21Section: View {
         } else {
             lines.append(String(localized: "The fee goes from \(result.previousFee) to \(result.fee) lovelace, worked out from the bytes that will be signed.", bundle: #bundle))
         }
+        if let unusual = FeeCheck.unusualFee(result.transaction) { lines.append(UnusualFeeNotice.message(unusual)) }
         if result.droppedSignatures > 0 {
             lines.append(String(localized: "The transaction id changes, so its \(result.droppedSignatures) signatures are removed: sign it again.", bundle: #bundle))
         } else {

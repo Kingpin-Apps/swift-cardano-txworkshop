@@ -22,6 +22,7 @@ struct SectionDetail: View {
     var body: some View {
         content
             .environment(\.documentNetwork, document.content.network)
+            .environment(\.fetchedTokens, document.fetched.fetchedTokens(among: document.content.chainContext?.tokens ?? [], network: document.content.network))
             .twScreenBackground()
             #if os(iOS)
             // A document's sections are pages of one window, not places to

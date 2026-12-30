@@ -37,7 +37,7 @@ struct WorkshopChainContext: ChainContext {
     func era() async throws -> Era? { try await live?.era() ?? .conway }
 
     func lastBlockSlot() async throws -> Int {
-        if let tipSlot { return Int(tipSlot) }
+        if let tipSlot { return Int(clamping: tipSlot) }
         guard let live else { throw CardanoChainError.notImplemented("The tip slot needs a provider, or set validity by hand.") }
         return try await live.lastBlockSlot()
     }

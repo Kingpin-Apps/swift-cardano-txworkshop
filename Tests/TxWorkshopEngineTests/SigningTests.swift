@@ -35,6 +35,53 @@ struct SigningTests {
         return (snapshot, hex)
     }
 
+    @Test("A witness that does not verify is not a signature, and does not stand in for the real one")
+    func falseWitness() async throws {
+        let wallet = try Self.testWallet()
+        let (snapshot, utxo) = try Self.funded(wallet.address)
+        let recipe = BuildRecipe(utxos: [utxo], outputs: [OutputDraft(address: wallet.address, lovelace: 5_000_000)], changeAddress: wallet.address)
+        let built = try await TransactionComposer().compose(recipe, snapshot: snapshot, network: .preprod)
+        let good = try wallet.ring.witnesses(for: built.transaction, needed: [wallet.keyHash])
+        let bad = VerificationKeyWitness(vkey: good[0].vkey, signature: Data(repeating: 0, count: 64))
+        let poisoned = try WitnessAssembler.merge(built.transaction, adding: [bad])
+
+        let state = try RequiredSignatures.analyze(poisoned, utxos: snapshot.utxos)
+        #expect(!state.isComplete)
+        #expect(state.signers.map(\.isSigned) == [false])
+        #expect(state.signers.map(\.inputs) == [[InputResolver.id(try TransactionComposer.utxo(utxo).input)]])
+        #expect(state.invalidWitnesses == [wallet.keyHash])
+        #expect(try await !TransactionInspector().inspect(poisoned).isSigned)
+        let inspection = try await TransactionInspector().inspection(of: poisoned, network: .preprod)
+        #expect(inspection.signers.isEmpty && inspection.invalidSigners == [wallet.keyHash])
+        #expect(inspection.facts.contains { $0.label == "Witness by \(wallet.keyHash)" && $0.value == "not a valid signature" })
+        #expect(!inspection.facts.contains { $0.label.hasPrefix("Signed by") })
+
+        // The real signature takes its place.
+        let signed = try WitnessAssembler.merge(poisoned, adding: good)
+        #expect(try WitnessAssembler.existing(in: signed).map(\.signature) == good.map(\.signature))
+        #expect(try RequiredSignatures.analyze(signed, utxos: snapshot.utxos).isComplete)
+        #expect(try await TransactionInspector().inspect(signed).isSigned)
+
+        // One nothing asks for still makes the chain refuse it.
+        let other = try Self.testWallet()
+        let otherKey = try other.ring.witnesses(for: built.transaction, needed: [other.keyHash])[0].vkey
+        let extra = VerificationKeyWitness(vkey: otherKey, signature: Data(repeating: 0, count: 64))
+        #expect(try !RequiredSignatures.analyze(try WitnessAssembler.merge(signed, adding: [extra]), utxos: snapshot.utxos).isComplete)
+
+        // A device's answer is checked before it is merged.
+        #expect(throws: WitnessError.doesNotVerify(wallet.keyHash)) { try WitnessAssembler.verified([bad], for: built.transaction) }
+        #expect(try WitnessAssembler.verified(good, for: built.transaction).count == 1)
+    }
+
+    @Test("Datums alone do not make a transaction signed")
+    func datumsOnly() async throws {
+        // Inputs, an output and a fee, with a witness set that holds a datum.
+        let input = "d90102818258" + "20" + String(repeating: "ab", count: 32) + "00"
+        let output = "82581d61" + String(repeating: "11", count: 28) + "1a000f4240"
+        let bytes = try TxDocumentCodec.bytes(fromHex: "84a300" + input + "0181" + output + "021a00030d40" + "a1048100" + "f5f6")
+        #expect(try await !TransactionInspector().inspect(bytes).isSigned)
+    }
+
     @Test("A mnemonic key signs a built transaction, which then validates in full")
     func signAndValidate() async throws {
         let wallet = try Self.testWallet()
@@ -187,6 +234,8 @@ struct SubmittingTests {
     /// A chain that accepts what is submitted and then knows it.
     final class Chain: @unchecked Sendable {
         var submitted: Data?
+        /// The id to answer with instead of the transaction's.
+        var answer: String?
     }
 
     struct Context: ChainContext {
@@ -196,6 +245,7 @@ struct SubmittingTests {
         var networkId: NetworkId { .testnet }
         func submitTxCBOR(cbor: Data) async throws -> String {
             chain.submitted = cbor
+            if let answer = chain.answer { return answer }
             return "\"" + (try Transaction.fromCBOR(data: cbor).id?.payload.hex ?? "") + "\""
         }
         func utxo(input: TransactionInput) async throws -> (UTxO, isSpent: Bool)? {
@@ -222,5 +272,20 @@ struct SubmittingTests {
         #expect(try await submitter.submit(bytes, provider: provider, apiKey: nil) == id)
         #expect(chain.submitted == bytes)
         #expect(try await submitter.isOnChain(id, provider: provider, apiKey: nil))
+    }
+
+    @Test("A provider that answers with another transaction's id is not believed")
+    func otherID() async throws {
+        let chain = Chain()
+        chain.answer = String(repeating: "ab", count: 32)
+        let bytes = try TransactionInspectionTests.bytes("conway-tx")
+        let id = try await TransactionInspector().inspect(bytes).id
+        await #expect(throws: SubmitError.differentID(expected: id, reported: String(repeating: "ab", count: 32))) {
+            _ = try await TransactionSubmitter { _, _ in Context(chain: chain) }
+                .submit(bytes, provider: ProviderConfiguration(name: "stub", kind: .koios, network: .preprod), apiKey: nil)
+        }
+        chain.answer = id.uppercased()
+        #expect(try await TransactionSubmitter { _, _ in Context(chain: chain) }
+            .submit(bytes, provider: ProviderConfiguration(name: "stub", kind: .koios, network: .preprod), apiKey: nil) == id)
     }
 }

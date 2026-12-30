@@ -17,12 +17,17 @@ import TxWorkshopCore
 ///
 /// - With the document's build form, the form is built again with
 ///   ``BuildRecipe/cip21Compatible`` on, spending the inputs the
-///   transaction spends.
+///   transaction spends. The form may describe another transaction: when what
+///   it builds differs in more than the change and the fee, it is not used,
+///   and the transaction itself is built again.
 /// - Without it, the transaction itself is built again: the same inputs and
 ///   outputs, certificates, withdrawals, mint, native scripts, metadata and
 ///   validity, with the change worked out anew. A transaction that runs
 ///   Plutus scripts, votes, proposes or uses reference inputs needs its build
 ///   form for that.
+///
+/// Either way the result is compared with the transaction, and refused when
+/// anything but the change and the fee differs.
 public enum CIP21Rebuild {
     public enum Source: String, Sendable, Equatable {
         case recipe, transaction
@@ -41,6 +46,9 @@ public enum CIP21Rebuild {
         /// The build form to keep: the document's, now building for hardware
         /// wallets. Nil when the transaction itself was rebuilt.
         public let recipe: BuildRecipe?
+        /// How the document's build form differs from the transaction, when
+        /// it describes another one and so was not used.
+        public let formDifferences: [String]
         /// What CIP-21 says of the rebuilt transaction.
         public let report: CIP21Report
     }
@@ -48,13 +56,14 @@ public enum CIP21Rebuild {
     @concurrent
     public static func rebuild(
         _ bytes: Data, recipe: BuildRecipe?, snapshot: ChainContextSnapshot?, network: CardanoNetwork?,
-        provider: ProviderConfiguration? = nil, apiKey: String? = nil
+        provider: ProviderConfiguration? = nil, apiKey: String? = nil,
+        makeContext: @escaping TransactionFetcher.ContextMaker = { try await ChainContextFactory().makeContext(for: $0, apiKey: $1) }
     ) async throws -> Result {
         let old = try TransactionValidation.decode(bytes)
         let dropped = old.transactionWitnessSet.vkeyWitnesses?.count ?? 0
-        let rebuilt: Data
-        let source: Source
+        var rebuilt: Data?
         var kept: BuildRecipe?
+        var formDifferences: [String] = []
         if let recipe {
             var forHardware = recipe
             forHardware.cip21Compatible = true
@@ -64,29 +73,56 @@ public enum CIP21Rebuild {
             where !building.fixedInputs.contains(input) && !building.excludedInputs.contains(input) {
                 building.fixedInputs.append(input)
             }
-            rebuilt = try await TransactionComposer()
+            // What the builder chose for itself then, it keeps now.
+            building.validFrom = building.validFrom ?? old.transactionBody.validityStart.map { UInt64($0) }
+            building.validUntil = building.validUntil ?? old.transactionBody.ttl.map { UInt64($0) }
+            let built = try await TransactionComposer(makeContext: makeContext)
                 .compose(building, snapshot: snapshot, network: network, provider: provider, apiKey: apiKey)
                 .transaction
-            source = .recipe
-            kept = forHardware
-        } else {
-            rebuilt = try await fromTransaction(old, snapshot: snapshot, network: network)
-            source = .transaction
+            let change = try ValueReader.$buildNetwork.withValue(network) {
+                try TransactionComposer.address(recipe.changeAddress.isEmpty ? recipe.sourceAddresses.first { !$0.isEmpty } ?? "" : recipe.changeAddress)
+            }
+            formDifferences = try TransactionDifference.between(bytes, built, change: change)
+            if formDifferences.isEmpty {
+                rebuilt = built
+                kept = forHardware
+            }
         }
+        let source: Source = rebuilt == nil ? .transaction : .recipe
+        if rebuilt == nil {
+            do {
+                rebuilt = try await fromTransaction(
+                    old, bytes: bytes, snapshot: snapshot, network: network, provider: provider, apiKey: apiKey, makeContext: makeContext
+                )
+            } catch let error as RebuildError where !formDifferences.isEmpty {
+                throw RebuildError.formDiffers(formDifferences, error.description)
+            }
+        }
+        guard let rebuilt else { throw RebuildError.noChange }
         let new = try TransactionValidation.decode(rebuilt)
         return Result(
             transaction: rebuilt, id: new.id?.payload.hex ?? "", source: source,
             previousFee: UInt64(old.transactionBody.fee), fee: UInt64(new.transactionBody.fee),
-            droppedSignatures: dropped, recipe: kept, report: try CIP21Check.report(rebuilt)
+            droppedSignatures: dropped, recipe: kept, formDifferences: formDifferences, report: try CIP21Check.report(rebuilt)
         )
     }
 
     // MARK: - From the transaction
 
     /// `transaction` built again for hardware wallets, from what it holds.
-    static func fromTransaction(_ transaction: Transaction, snapshot: ChainContextSnapshot?, network: CardanoNetwork?) async throws -> Data {
-        guard let parameters = TransactionValidation.protocolParameters(snapshot) else {
+    static func fromTransaction(
+        _ transaction: Transaction, bytes: Data, snapshot: ChainContextSnapshot?, network: CardanoNetwork?,
+        provider: ProviderConfiguration?, apiKey: String?, makeContext: TransactionFetcher.ContextMaker
+    ) async throws -> Data {
+        let parameters: ProtocolParameters
+        do {
+            // The fee follows them, so the provider's own come first.
+            let live = if let provider { try await makeContext(provider, apiKey) } else { nil as (any ChainContext)? }
+            parameters = try await TransactionComposer.protocolParameters(live: live, snapshot: snapshot)
+        } catch ComposeError.noProtocolParameters {
             throw RebuildError.noProtocolParameters
+        } catch {
+            throw RebuildError.builder(String(describing: error))
         }
         let body = transaction.transactionBody
         let witnesses = transaction.transactionWitnessSet
@@ -130,7 +166,7 @@ public enum CIP21Rebuild {
         builder.validityStart = body.validityStart
         builder.requiredSigners = body.requiredSigners?.asList
         if let donation = body.treasuryDonation {
-            try builder.addTreasuryDonation(Int(donation.value))
+            try builder.addTreasuryDonation(try TransactionComposer.fits(UInt64(donation.value), "The donation"))
         }
         // A pool registration pays the pool deposit only the first time: the
         // old transaction paid it if what it spent leaves room for it.
@@ -148,7 +184,12 @@ public enum CIP21Rebuild {
             transactionBody: built, transactionWitnessSet: try builder.buildWitnessSet(), valid: true,
             auxiliaryData: builder.auxiliaryData
         )
-        return try rebuilt.toCBORData()
+        let result = try rebuilt.toCBORData()
+        // The builder carries over what it knows of: the network id, a datum
+        // or script on the change, or the phase-2 mark would go missing.
+        let lost = try TransactionDifference.between(bytes, result, change: change)
+        guard lost.isEmpty else { throw RebuildError.wouldChange(lost) }
+        return result
     }
 
     /// The output the change went to: the last one paying the one address,
@@ -176,6 +217,11 @@ public enum RebuildError: Error, Sendable, Equatable, CustomStringConvertible {
     case missingInputs([String])
     case noChange
     case needsBuildForm([String])
+    /// Rebuilding would change these, which are not the change or the fee.
+    case wouldChange([String])
+    /// The build form describes another transaction, and the transaction
+    /// itself can't be built again.
+    case formDiffers([String], String)
     case builder(String)
 
     public var description: String {
@@ -188,6 +234,10 @@ public enum RebuildError: Error, Sendable, Equatable, CustomStringConvertible {
             "The fee is paid from the change, and no output is plainly the change: none, or more than one, of the addresses the inputs come from is paid. Build it in Build, for hardware wallets."
         case .needsBuildForm(let reasons):
             "This transaction is rebuilt from its build form, as \(reasons.joined(separator: ", ")). Build it in Build, for hardware wallets."
+        case .wouldChange(let parts):
+            "Rebuilding would change more than the change and the fee: \(parts.joined(separator: ", ")). Nothing was changed. Build it for hardware wallets with the tool that made it."
+        case .formDiffers(let parts, let reason):
+            "The build form describes another transaction: \(parts.joined(separator: ", ")) differ. It was not used, and nothing was changed. The transaction itself can't be rebuilt either: \(reason)"
         case .builder(let message):
             message
         }

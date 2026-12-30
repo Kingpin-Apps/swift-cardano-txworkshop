@@ -11,7 +11,8 @@ struct SubmitSection: View {
     @Environment(SubmissionTracker.self) private var tracker
     @Environment(\.undoManager) private var undoManager
     @State private var isSubmitting = false
-    @State private var isConfirmingSubmit = false
+    /// The transaction the confirmation is about.
+    @State private var confirming: Data?
     @State private var problem: String?
 
     private var provider: ProviderConfiguration? {
@@ -24,7 +25,7 @@ struct SubmitSection: View {
                 TWErrorText(problem)
             }
             Button {
-                isConfirmingSubmit = true
+                confirming = document.content.transaction
             } label: {
                 Text("Submit…", bundle: #bundle)
                     .opacity(isSubmitting ? 0 : 1)
@@ -59,13 +60,32 @@ struct SubmitSection: View {
             }
         }
         .onChange(of: tracker.tracked, initial: true) { recordConfirmations() }
-        .confirmationDialog(String(localized: "Submit this transaction?", bundle: #bundle), isPresented: $isConfirmingSubmit) {
-            Button(action: submit) { Text("Submit", bundle: #bundle) }
-        } message: {
-            if let network = document.content.network {
-                Text("It goes to \(Text(network.name)) and cannot be taken back once it is on chain.", bundle: #bundle)
-            }
+        .confirmationDialog(String(localized: "Submit this transaction?", bundle: #bundle), isPresented: Binding { confirming != nil } set: { if !$0 { confirming = nil } }, presenting: confirming) { bytes in
+            Button { submit(bytes) } label: { Text("Submit", bundle: #bundle) }
+        } message: { bytes in
+            Text(verbatim: Self.message(bytes, document: document))
         }
+    }
+
+    /// Which transaction it is, what leaves with it and where it goes. Only
+    /// inputs looked up here count: the document could understate the rest.
+    static func message(_ bytes: Data, document: TxWorkshopDocument) -> String {
+        let network = document.content.network
+        let checked = document.knownUTxOs.filter { document.fetched.origin(ofUTxO: $0, network: network) == .fetched }
+        var lines: [String] = []
+        if let id = WitnessAssembler.transactionID(bytes) {
+            lines.append(String(localized: "Transaction \(id)", bundle: #bundle))
+        }
+        if let outflow = try? FeeCheck.outflow(bytes, utxos: checked) {
+            lines.append(outflow.isExact
+                ? String(localized: "\(TWFormat.ada(outflow.lovelace)) leaves the addresses it spends from, fee included.", bundle: #bundle)
+                : String(localized: "Its outputs and fee come to \(TWFormat.ada(outflow.lovelace)). How much of that comes back could not be checked.", bundle: #bundle))
+        }
+        if let unusual = FeeCheck.unusualFee(bytes, utxos: document.knownUTxOs) { lines.append(UnusualFeeNotice.message(unusual)) }
+        if let network {
+            lines.append(String(localized: "It goes to \(String(localized: network.name)) and cannot be taken back once it is on chain.", bundle: #bundle))
+        }
+        return lines.joined(separator: "\n\n")
     }
 
     /// Writes confirmations the tracker has seen into the document.
@@ -82,8 +102,8 @@ struct SubmitSection: View {
         }, actionName: LocalizedStringResource("Record Confirmation", bundle: #bundle), undoManager: undoManager)
     }
 
-    private func submit() {
-        guard let provider, let bytes = document.content.transaction, let network = document.content.network else { return }
+    private func submit(_ bytes: Data) {
+        guard let provider, let network = document.content.network else { return }
         let apiKey = providers.apiKey(for: provider)
         isSubmitting = true
         problem = nil

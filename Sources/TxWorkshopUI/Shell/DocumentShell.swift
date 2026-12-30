@@ -8,6 +8,10 @@ struct DocumentShell: View {
     let document: TxWorkshopDocument
     @State private var session = WorkshopSession()
     @State private var showsSettings = false
+    /// Whether the document's build form holds a signing key. Such a document
+    /// opens, but is not saved until the key is gone.
+    @State private var holdsSigningKey = false
+    @Environment(\.undoManager) private var undoManager
     @State private var inspection: LoadState<TransactionInspection> = .idle
     /// The inspection read through the blueprints, with the inspection it was
     /// made from; `nil` until done.
@@ -56,8 +60,20 @@ struct DocumentShell: View {
             #endif
         } detail: {
             SectionDetail(section: session.selection ?? .overview, document: document, inspection: labelledInspection)
+                .safeAreaInset(edge: .top, spacing: 0) {
+                    // Build shows its own, for the form as it is being edited.
+                    if holdsSigningKey, session.selection != .build {
+                        SigningKeyWarning(onRemove: removeSigningKeys)
+                            .padding(TWSpacing.m)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .background(.bar)
+                    }
+                }
         }
         .environment(session)
+        .onChange(of: document.content.recipe, initial: true) { _, recipe in
+            holdsSigningKey = recipe?.holdsSigningKey ?? false
+        }
         .modifier(ProviderOnboardingPresenter())
         .task(id: currentKey) {
             await inspect()
@@ -88,6 +104,13 @@ struct DocumentShell: View {
 }
 
 extension DocumentShell {
+    private func removeSigningKeys() {
+        document.update(
+            { $0.recipe = $0.recipe?.removingSigningKeys(network: $0.network) },
+            actionName: LocalizedStringResource("Remove Signing Keys", bundle: #bundle), undoManager: undoManager
+        )
+    }
+
     /// What an inspection depends on; a change to any of it runs it again.
     struct InspectionKey: Equatable {
         let transaction: Data?

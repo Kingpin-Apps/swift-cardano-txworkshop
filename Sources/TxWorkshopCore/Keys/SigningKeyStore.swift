@@ -58,12 +58,14 @@ public final class SigningKeyStore {
         persist()
     }
 
-    /// Removes `key` and its secret.
+    /// Removes `key` and its secret. When the Keychain keeps the secret, the
+    /// key stays listed, so it can be removed again, and ``lastError`` says why.
     public func remove(_ key: StoredSigningKey) {
         do {
             try secrets.removeSecret(for: key.secretAccount)
         } catch {
-            lastError = String(describing: error)
+            lastError = String(localized: "\(key.name) could not be deleted from the Keychain, so it is still here: \(String(describing: error))", bundle: #bundle)
+            return
         }
         keys.removeAll { $0.id == key.id }
         persist()

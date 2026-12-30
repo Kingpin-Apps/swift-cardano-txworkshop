@@ -47,12 +47,10 @@ struct ChainDataView: View {
 
     // MARK: - Sections
 
-    private var source: some View {
+    @ViewBuilder private var source: some View {
         Section {
             if let summary {
-                TWFieldRow(LocalizedStringResource("Fetched", bundle: #bundle)) {
-                    Text(summary.fetchedAt, format: .relative(presentation: .named))
-                }
+                ChainDataOriginRows(document: document, date: summary.fetchedAt)
             } else {
                 Text("No chain data yet.", bundle: #bundle)
                     .foregroundStyle(TWColor.secondaryText)

@@ -55,6 +55,7 @@ struct InspectionBuilder {
             metadata: metadata(),
             requiredSigners: body.requiredSigners?.asList.map { $0.payload.hex } ?? [],
             signers: signers(witnesses),
+            invalidSigners: signers(witnesses, valid: false),
             certificates: (body.certificates?.asList ?? []).enumerated().map {
                 CertificateDetail.of($1, index: $0 + 1, network: network)
             }
@@ -197,9 +198,9 @@ struct InspectionBuilder {
     }
 
     /// Blake2b-224 of each witness's key; an extended key's chain code is
-    /// not part of the hash.
-    private func signers(_ witnesses: TransactionWitnessSet) -> [String] {
-        (witnesses.vkeyWitnesses?.asList ?? []).map { witness in
+    /// not part of the hash. Those of witnesses that verify, or that do not.
+    private func signers(_ witnesses: TransactionWitnessSet, valid: Bool = true) -> [String] {
+        (witnesses.vkeyWitnesses?.asList ?? []).filter { WitnessAssembler.verifies($0, id: transaction.id) == valid }.map { witness in
             let key = witness.vkey.payload.prefix(32)
             return ((try? Hash().blake2b(data: Data(key), digestSize: 28, encoder: RawEncoder.self)) ?? Data()).hex
         }

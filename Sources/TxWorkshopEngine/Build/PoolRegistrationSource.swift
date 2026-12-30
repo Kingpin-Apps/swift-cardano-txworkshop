@@ -13,9 +13,9 @@ public enum PoolRegistrationSource {
         public let notes: [String]
     }
 
-    /// Reads a pool.json. Key file paths in it are read from `folder` (the
-    /// file's own folder) when they can be; hashes stored in the file are used
-    /// when they can't.
+    /// Reads a pool.json. Key files it names are read only from `folder` (the
+    /// file's own folder), and the draft gets the id or hash each gives, never
+    /// the file's text; hashes stored in the file are used first.
     public static func poolJSON(_ data: Data, folder: URL?) throws -> Imported {
         guard let json = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
             throw ValueReadError("That is not a pool.json: it isn't a JSON object.")
@@ -28,20 +28,23 @@ public enum PoolRegistrationSource {
             if let number = json[key] as? NSNumber { return number.uint64Value }
             return string(key).flatMap(UInt64.init)
         }
-        /// The text of a key file the JSON points to, if it can be read.
-        func file(_ key: String, in object: [String: Any] = json, what: String) -> String? {
+        /// What the key file the JSON points to gives, if it can be read.
+        func file(_ key: String, in object: [String: Any] = json, what: String, _ value: (String) throws -> String) -> String? {
             guard let path = string(key, in: object) else { return nil }
-            let url = path.hasPrefix("/") || path.hasPrefix("~")
-                ? URL(fileURLWithPath: (path as NSString).expandingTildeInPath)
-                : folder.map { $0.appendingPathComponent(path) } ?? URL(fileURLWithPath: path)
-            if let text = try? String(contentsOf: url, encoding: .utf8) { return text }
+            if let text = ValueReader.keyFile(path, in: folder), let value = try? value(text.trimmingCharacters(in: .whitespacesAndNewlines)) {
+                return value
+            }
             notes.append("The \(what) file \(path) couldn't be read here; choose it in the form.")
             return nil
         }
+        func stakeKeyHash(_ text: String) throws -> String {
+            guard let key = try KeyFile(text), key.role == .stake else { throw ValueReadError("Not a stake key file.") }
+            return key.hash.payload.hex
+        }
 
         var draft = PoolRegistrationDraft()
-        draft.pool = string("id_bech") ?? string("id_hex") ?? file("cold_vkey", what: "cold key") ?? ""
-        draft.vrfKey = string("vrf_key_hash") ?? file("vrf_vkey", what: "VRF key") ?? ""
+        draft.pool = string("id_bech") ?? string("id_hex") ?? file("cold_vkey", what: "cold key") { try ValueReader.pool($0).value } ?? ""
+        draft.vrfKey = string("vrf_key_hash") ?? file("vrf_vkey", what: "VRF key") { try ValueReader.vrfKeyHash($0).value } ?? ""
         draft.pledge = number("pledge")
         draft.cost = number("cost")
         if let margin = json["margin"] as? NSNumber {
@@ -53,7 +56,7 @@ public enum PoolRegistrationSource {
         for owner in json["owners"] as? [[String: Any]] ?? [] {
             if let hash = string("stake_key_hash", in: owner) {
                 draft.owners.append(hash)
-            } else if let key = file("stake_vkey", in: owner, what: "owner's stake key") {
+            } else if let key = file("stake_vkey", in: owner, what: "owner's stake key", stakeKeyHash) {
                 draft.owners.append(key)
             } else {
                 notes.append("An owner (\(string("name", in: owner) ?? "unnamed")) has no stake key hash or readable stake key.")
@@ -62,12 +65,12 @@ public enum PoolRegistrationSource {
         if let rewards = json["rewards_owner"] as? [String: Any] {
             draft.rewardAccount = string("reward_account", in: rewards)
                 ?? string("stake_key_hash", in: rewards)
-                ?? file("stake_vkey", in: rewards, what: "rewards owner's stake key") ?? ""
+                ?? file("stake_vkey", in: rewards, what: "rewards owner's stake key", stakeKeyHash) ?? ""
         }
 
         for relay in json["relays"] as? [[String: Any]] ?? [] {
             let host = string("host", in: relay) ?? ""
-            let port = (relay["port"] as? NSNumber).map { UInt16(truncatingIfNeeded: $0.intValue) }
+            let port = (relay["port"] as? NSNumber).flatMap { UInt16(exactly: $0.int64Value) }
                 ?? string("port", in: relay).flatMap(UInt16.init)
             let kind: RelayDraft.Kind = switch (string("type", in: relay), string("host_type", in: relay)) {
             case (_, "ipv6"?): .ipv6
@@ -123,11 +126,11 @@ public enum PoolRegistrationSource {
         switch relay {
         case .singleHostAddr(let address):
             if let ipv4 = address.ipv4 {
-                return RelayDraft(kind: .ipv4, host: ipv4.description, port: address.port.map { UInt16(truncatingIfNeeded: $0) })
+                return RelayDraft(kind: .ipv4, host: ipv4.description, port: address.port.flatMap { UInt16(exactly: $0) })
             }
-            return RelayDraft(kind: .ipv6, host: address.ipv6?.description ?? "", port: address.port.map { UInt16(truncatingIfNeeded: $0) })
+            return RelayDraft(kind: .ipv6, host: address.ipv6?.description ?? "", port: address.port.flatMap { UInt16(exactly: $0) })
         case .singleHostName(let name):
-            return RelayDraft(kind: .dnsName, host: name.dnsName ?? "", port: name.port.map { UInt16(truncatingIfNeeded: $0) })
+            return RelayDraft(kind: .dnsName, host: name.dnsName ?? "", port: name.port.flatMap { UInt16(exactly: $0) })
         case .multiHostName(let name):
             return RelayDraft(kind: .srvName, host: name.dnsName ?? "", port: nil)
         }

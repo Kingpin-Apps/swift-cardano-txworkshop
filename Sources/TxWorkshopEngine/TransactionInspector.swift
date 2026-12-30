@@ -9,6 +9,8 @@ public struct TransactionSummary: Sendable, Equatable {
     public let view: TransactionView
     /// The eras the transaction could have been written for, e.g. `babbage…conway`.
     public let possibleEras: String
+    /// Whether it carries a signature: one that verifies, or a Byron
+    /// (bootstrap) witness.
     public let isSigned: Bool
     public let byteCount: Int
 }
@@ -67,7 +69,8 @@ public struct TransactionInspector: Sendable {
             id: view.txId,
             view: view,
             possibleEras: view.possibleEras,
-            isSigned: !transaction.transactionWitnessSet.isEmpty(),
+            isSigned: transaction.transactionWitnessSet.bootstrapWitness != nil
+                || (transaction.transactionWitnessSet.vkeyWitnesses?.asList ?? []).contains { WitnessAssembler.verifies($0, id: transaction.id) },
             byteCount: bytes.count
         )
         return (transaction, summary)

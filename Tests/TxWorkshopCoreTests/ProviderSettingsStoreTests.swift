@@ -22,6 +22,24 @@ struct ProviderSettingsStoreTests {
         #expect(store.selectedProvider(for: .mainnet) == nil)
     }
 
+    @Test("An API key the Keychain refuses to save or delete is reported")
+    func refusedAPIKey() throws {
+        let secrets = SigningKeyStoreTests.RefusingStore()
+        let store = ProviderSettingsStore(persistence: InMemoryProviderSettingsPersistence(), secrets: secrets)
+        let provider = ProviderConfiguration(name: "Mine", kind: .blockfrost, network: .preprod)
+        store.save(provider, apiKey: "one")
+        #expect(store.lastError == nil)
+        secrets.refuses = true
+        store.save(provider, apiKey: "two")
+        #expect(store.lastError?.contains("Mine") == true)
+        store.remove(provider)
+        #expect(store.providers == [provider], "It still has a key to delete.")
+        #expect(store.lastError?.contains("Mine") == true)
+        secrets.refuses = false
+        store.remove(provider)
+        #expect(store.providers.isEmpty && secrets.held.isEmpty && store.lastError == nil)
+    }
+
     @Test("API keys go to the secret store, never to the settings")
     func apiKeysStaySecret() throws {
         let (store, persistence, secrets) = store()

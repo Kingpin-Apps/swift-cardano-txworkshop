@@ -3,11 +3,15 @@ import TxWorkshopCore
 import TxWorkshopEngine
 
 extension TxWorkshopDocument {
-    /// Sets the network, as one undoable change.
+    /// Sets the network, as one undoable change. Chain data is another
+    /// network's then, and goes.
     func setNetwork(_ network: CardanoNetwork?, undoManager: UndoManager?) {
         guard network != content.network else { return }
         update(
-            { $0.network = network },
+            { content in
+                if content.network != nil { content.chainContext = nil }
+                content.network = network
+            },
             actionName: LocalizedStringResource("Change Network", bundle: #bundle),
             undoManager: undoManager
         )

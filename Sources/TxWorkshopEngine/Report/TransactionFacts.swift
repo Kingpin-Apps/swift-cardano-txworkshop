@@ -105,6 +105,9 @@ extension TransactionInspection {
         for signer in signers where !requiredSigners.contains(signer) {
             add(.witnesses, "signer.\(signer)", "Signed by \(signer)", "signed")
         }
+        for signer in Set(invalidSigners).sorted() {
+            add(.witnesses, "invalid.\(signer)", "Witness by \(signer)", "not a valid signature")
+        }
         return facts
     }
 

@@ -33,7 +33,8 @@ public enum ValueKind: Sendable, Equatable {
     case policyID
     /// An asset name, stored as hex. Text that is not hex is taken as UTF-8.
     case assetName
-    /// Plutus data (a datum or redeemer), stored as CBOR hex.
+    /// Plutus data (a datum or redeemer), stored as CBOR hex; see
+    /// ``ValueReader/stored(cborHex:)``.
     case plutusData
     /// A Plutus script of the given version, stored as CBOR hex.
     case plutusScript(version: Int)
@@ -80,6 +81,12 @@ public enum ValueReader {
         let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { throw ValueReadError("Nothing entered.") }
         switch kind {
+        case .govActionID, .anchorHash, .policyID, .assetName, .plutusData, .plutusScript, .nativeScript, .transactionInput:
+            // No key gives one of these, and as data its bytes would be kept.
+            guard !SigningKeyText.isPresent(in: text) else { throw ValueReadError("A signing key does not belong here.") }
+        case .address, .stakeAddress, .pool, .drep, .drepKeyHash, .committeeHotKeyHash, .committeeColdKeyHash, .vrfKeyHash, .keyHash: break
+        }
+        switch kind {
         case .address: return try address(text, network: network)
         case .stakeAddress: return try stakeAddress(text, network: network)
         case .pool: return try pool(text)
@@ -124,7 +131,7 @@ public enum ValueReader {
         case .plutusData:
             let data = try? PlutusData.fromCBOR(data: data)
             guard let data else { throw ValueReadError("\(name) is not Plutus data in CBOR.") }
-            return ReadValue(value: try data.toCBORData().hex, form: "Plutus data, from \(name)")
+            return ReadValue(value: stored(cborHex: try data.toCBORData().hex), form: "Plutus data, from \(name)")
         case .plutusScript(let version):
             return try plutusScript(data.hex, version: version, form: "Plutus V\(version) script, from \(name)")
         default:
@@ -230,8 +237,25 @@ public enum ValueReader {
     /// The keys a pool.json, or a provider's pool record, gives the id under.
     static let poolIDKeys = ["id_bech", "id_hex", "pool_id_bech32", "pool_id_hex", "pool_id", "poolId", "pool"]
 
+    /// The text of a verification key file a pool.json in `folder` names.
+    /// Only files in that folder are read: the pool.json may be someone
+    /// else's, and must not reach the person's other files. `nil` when there
+    /// is none to read there.
+    static func keyFile(_ path: String, in folder: URL?) -> String? {
+        guard let folder else { return nil }
+        let root = folder.standardizedFileURL.resolvingSymlinksInPath().pathComponents
+        let url = (path.hasPrefix("/") ? URL(fileURLWithPath: path) : folder.appendingPathComponent(path))
+            .standardizedFileURL.resolvingSymlinksInPath()
+        guard !path.hasPrefix("~"), url.pathComponents.count > root.count, url.pathComponents.starts(with: root),
+            let values = try? url.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey]), values.isRegularFile == true,
+            (values.fileSize ?? .max) <= 65_536, let text = try? String(contentsOf: url, encoding: .utf8),
+            !SigningKeyText.isPresent(in: text)
+        else { return nil }
+        return text
+    }
+
     /// The pool a pool.json names: by its id, or by its cold key, read from
-    /// the path it gives, relative to `folder`.
+    /// the path it gives when that is in `folder`.
     static func poolJSON(_ json: [String: Any], folder: URL?, name: String) throws -> ReadValue {
         for key in poolIDKeys {
             if let id = (json[key] as? String)?.trimmingCharacters(in: .whitespaces), !id.isEmpty {
@@ -239,10 +263,7 @@ public enum ValueReader {
             }
         }
         if let path = (json["cold_vkey"] as? String)?.trimmingCharacters(in: .whitespaces), !path.isEmpty {
-            let url = path.hasPrefix("/") || path.hasPrefix("~")
-                ? URL(fileURLWithPath: (path as NSString).expandingTildeInPath)
-                : folder.map { $0.appendingPathComponent(path) } ?? URL(fileURLWithPath: path)
-            guard let key = try? String(contentsOf: url, encoding: .utf8) else {
+            guard let key = keyFile(path, in: folder) else {
                 throw ValueReadError("\(name) names its cold key as \(path), which can't be read here. Choose that cold key file, or enter the pool id.")
             }
             return try relabel(pool(key), "Pool, from pool.json's cold key")
@@ -522,17 +543,22 @@ public enum ValueReader {
         }
         if text.hasPrefix("{") || text.hasPrefix("[") {
             if let object = jsonObject(text), let hex = object["cborHex"] as? String {
-                return try relabel(plutusData(hex), "Plutus data (CBOR hex)")
+                return try plutusData(cborHex: hex)
             }
             guard let data = try? PlutusData.fromJSON(text) else {
                 throw ValueReadError("That JSON is not Plutus data in the detailed schema.")
             }
-            return ReadValue(value: try data.toCBORData().hex, form: "Plutus data (JSON)")
+            return ReadValue(value: stored(cborHex: try data.toCBORData().hex), form: "Plutus data (JSON)")
         }
+        return try plutusData(cborHex: text)
+    }
+
+    /// Hex that is known to be CBOR, whatever its digits.
+    static func plutusData(cborHex text: String) throws -> ReadValue {
         guard let bytes = hexBytes(text), let data = try? PlutusData.fromCBOR(data: bytes) else {
             throw ValueReadError("Not Plutus data. Enter CBOR hex, detailed-schema JSON or an integer, or choose a datum or redeemer file.")
         }
-        return ReadValue(value: try data.toCBORData().hex, form: "Plutus data (CBOR hex)")
+        return ReadValue(value: stored(cborHex: try data.toCBORData().hex), form: "Plutus data (CBOR hex)")
     }
 
     static func plutusScript(_ text: String, version: Int, form: String? = nil) throws -> ReadValue {

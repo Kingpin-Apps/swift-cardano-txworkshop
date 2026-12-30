@@ -13,6 +13,8 @@ struct ValueLinesEditor: View {
     @State private var text = ""
     @State private var isImporting = false
     @State private var problem: String?
+    /// What was done with a signing key put in the field.
+    @State private var removedKey: ValueReader.WithoutSigningKeys?
 
     var body: some View {
         TextEditor(text: $text)
@@ -21,10 +23,28 @@ struct ValueLinesEditor: View {
             .autocorrectionDisabled()
             .accessibilityLabel(label)
             .onAppear { text = lines.joined(separator: "\n") }
-            .onChange(of: text) { _, text in lines = Self.lines(text) }
+            .onChange(of: text) { _, new in
+                if let without = ValueReader.withoutSigningKeys(new, kind: kind, network: network) {
+                    // Gone before anything can save it.
+                    removedKey = without
+                    text = without.text
+                } else {
+                    if new != removedKey?.text { removedKey = nil }
+                    lines = Self.lines(new)
+                }
+            }
             .onChange(of: lines) { _, lines in
                 if Self.lines(text) != lines { text = lines.joined(separator: "\n") }
             }
+        if let removedKey {
+            Label {
+                Text(verbatim: removedKey.note)
+            } icon: {
+                Image(systemName: removedKey.isReplaced ? "checkmark.circle" : "exclamationmark.triangle")
+            }
+            .labelStyle(.status(removedKey.isReplaced ? TWColor.success : TWColor.warning))
+            .font(.caption)
+        }
         ForEach(unreadable, id: \.line) { line, reason in
             Label {
                 Text(verbatim: "\(line.prefix(24))\(line.count > 24 ? "…" : ""): \(reason)")

@@ -7,7 +7,11 @@ import TxWorkshopEngine
 struct SignView: View {
     let document: TxWorkshopDocument
     @Environment(SigningKeyStore.self) private var keys
+    @Environment(ProviderSettingsStore.self) private var providers
     @Environment(\.undoManager) private var undoManager
+    @State private var gate = SigningGate()
+    /// The inputs whose owner this app looked up itself.
+    @State private var fetchedInputs: Set<String> = []
     @State private var analysis: LoadState<RequiredSignatures> = .idle
     @State private var problem: String?
     @State private var isAddingKey = false
@@ -16,39 +20,47 @@ struct SignView: View {
     private struct AnalysisKey: Equatable {
         let transaction: Data?
         let utxos: [String]
+        let fetched: FetchedChainData
     }
 
-    private var knownUTxOs: [String] {
-        (document.content.chainContext?.utxos ?? []) + (document.content.recipe?.utxos ?? [])
-    }
+    private var knownUTxOs: [String] { document.knownUTxOs }
 
     var body: some View {
         Form {
-            if document.content.transaction == nil {
-                Section { Text("Add or build a transaction first.", bundle: #bundle) }
-            } else {
+            if let transaction = document.content.transaction {
                 switch analysis {
                 case .idle, .loading:
                     Section { ProgressView() }
                 case .failed(let message):
                     Section { TWErrorText(message) }
                 case .loaded(let needed):
-                    SignaturesSection(needed: needed, keys: keys.keys, onSign: sign)
+                    SigningGateSection(gate: gate, transaction: transaction)
+                    SignaturesSection(
+                        needed: needed, keys: keys.keys, fetchedInputs: fetchedInputs, isChecking: gate.isChecking,
+                        onSign: sign, onRemoveInvalid: { removeInvalid(needed.invalidWitnesses) }
+                    )
+                    if FeeCheck.unusualFee(transaction, utxos: knownUTxOs) != nil {
+                        Section { UnusualFeeNotice(transaction: transaction, utxos: knownUTxOs) }
+                    }
                     if let problem {
                         Section { TWErrorText(problem) }
                     }
                     HardwareSection(
-                        document: document, missing: Set(needed.signers.filter { !$0.isSigned }.map(\.keyHash)), knownUTxOs: knownUTxOs
+                        document: document, missing: Set(needed.signers.filter { !$0.isSigned }.map(\.keyHash)), gate: gate
                     )
                     WitnessesSection(document: document, onImport: { isImporting = true })
                     SubmitSection(document: document, isComplete: needed.isComplete)
                 }
+            } else {
+                Section { Text("Add or build a transaction first.", bundle: #bundle) }
             }
             KeysSection(onAdd: { isAddingKey = true })
         }
         .formStyle(.grouped)
         .navigationTitle(Text("Sign & Submit", bundle: #bundle))
-        .onChange(of: AnalysisKey(transaction: document.content.transaction, utxos: knownUTxOs), initial: true) {
+        .signingQuestion(gate)
+        .onChange(of: AnalysisKey(transaction: document.content.transaction, utxos: knownUTxOs, fetched: document.fetched), initial: true) {
+            fetchedInputs = document.fetched.fetchedInputs(among: knownUTxOs, network: document.content.network)
             guard let bytes = document.content.transaction else { return }
             do {
                 analysis = .loaded(try RequiredSignatures.analyze(bytes, utxos: knownUTxOs))
@@ -60,14 +72,23 @@ struct SignView: View {
         .sheet(isPresented: $isImporting) { ImportWitnessSheet(document: document, undoManager: undoManager) }
     }
 
-    /// Signs with `key` for every unsigned signature it can make, after the
-    /// person confirms who they are.
+    /// Signs with `key` for every unsigned signature it can make, once the
+    /// inputs are checked and the person confirms who they are.
     private func sign(with key: StoredSigningKey, for needed: [String]) {
-        guard let bytes = document.content.transaction else { return }
         problem = nil
+        let provider = ChainDataFetch.provider(for: document, in: providers)
+        let apiKey = provider.flatMap { providers.apiKey(for: $0) }
         Task {
-            guard await OwnerCheck.confirm(String(localized: "Sign the transaction with \(key.name)", bundle: #bundle)) else { return }
+            await gate.check(document, provider: provider, apiKey: apiKey, undoManager: undoManager) { bytes in
+                sign(bytes, with: key, for: needed)
+            }
+        }
+    }
+
+    private func sign(_ bytes: Data, with key: StoredSigningKey, for needed: [String]) {
+        Task {
             do {
+                guard try await OwnerCheck.confirm(String(localized: "Sign the transaction with \(key.name)", bundle: #bundle)) else { return }
                 guard let secret = try keys.secret(for: key) else { throw KeyRingError.badEnvelope("The key's secret is missing from the Keychain.") }
                 let ring = try KeyRing(try StoredKeyMaterial.decode(secret, kind: key.kind))
                 let witnesses = try ring.witnesses(for: bytes, needed: Set(needed))
@@ -78,15 +99,52 @@ struct SignView: View {
                         witnessCBOR: try WitnessAssembler.cborHex(witness), addedAt: .now
                     )
                 }
-                document.update({ content in
-                    content.transaction = signed
-                    content.envelope = nil
-                    content.witnesses += records
-                }, actionName: LocalizedStringResource("Sign", bundle: #bundle), undoManager: undoManager)
+                try document.addSignatures(
+                    signed, to: bytes, records: records, actionName: LocalizedStringResource("Sign", bundle: #bundle), undoManager: undoManager
+                )
             } catch {
                 problem = String(describing: error)
             }
         }
+    }
+
+    /// Takes out the witnesses that sign something else: the chain refuses the
+    /// transaction with them.
+    private func removeInvalid(_ keyHashes: [String]) {
+        guard let bytes = document.content.transaction else { return }
+        do {
+            let cleaned = try WitnessAssembler.remove(bytes, keyHashes: Set(keyHashes))
+            document.update({ content in
+                content.transaction = cleaned
+                content.envelope = nil
+                content.witnesses.removeAll { keyHashes.contains($0.keyHash) }
+            }, actionName: LocalizedStringResource("Remove Invalid Signatures", bundle: #bundle), undoManager: undoManager)
+            problem = nil
+        } catch {
+            problem = String(describing: error)
+        }
+    }
+}
+
+extension TxWorkshopDocument {
+    /// The transaction changed while it was being signed.
+    struct ChangedWhileSigning: Error, CustomStringConvertible {
+        var description: String {
+            String(localized: "The document's transaction changed while it was being signed, so the signature was not added. Sign it again.", bundle: #bundle)
+        }
+    }
+
+    /// Makes `signed` the document's transaction, only while the document
+    /// still holds `original`, which the signatures are for.
+    func addSignatures(
+        _ signed: Data, to original: Data, records: [CollectedWitness], actionName: LocalizedStringResource, undoManager: UndoManager?
+    ) throws {
+        guard content.transaction == original else { throw ChangedWhileSigning() }
+        update({ content in
+            content.transaction = signed
+            content.envelope = nil
+            content.witnesses += records
+        }, actionName: actionName, undoManager: undoManager)
     }
 }
 

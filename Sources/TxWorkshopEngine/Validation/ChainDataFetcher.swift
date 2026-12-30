@@ -49,7 +49,8 @@ public struct ChainDataFetcher: Sendable {
         let parameters = try await chain.protocolParameters()
         let slot = try? await chain.lastBlockSlot()
         var ledger = LedgerState.decode(previous?.ledgerState)
-        if let epoch = try? await chain.epoch() { ledger.currentEpoch = UInt64(epoch) }
+        // The provider's numbers may be anything; a negative one is none.
+        if let epoch = try? await chain.epoch(), let epoch = UInt64(exactly: epoch) { ledger.currentEpoch = epoch }
         if let era = try? await chain.era() { ledger.era = era.rawValue }
         return ChainContextSnapshot(
             fetchedAt: .now,
@@ -57,7 +58,7 @@ public struct ChainDataFetcher: Sendable {
             spentInputs: previous?.spentInputs,
             tokens: previous?.tokens,
             protocolParameters: try JSONEncoder().encode(parameters),
-            tipSlot: slot.map(UInt64.init),
+            tipSlot: slot.flatMap { UInt64(exactly: $0) },
             ledgerState: try ledger.encoded()
         )
     }

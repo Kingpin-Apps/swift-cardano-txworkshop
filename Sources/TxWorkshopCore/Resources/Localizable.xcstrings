@@ -1,6 +1,9 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "%@ could not be deleted from the Keychain, so it is still here: %@" : {
+
+    },
     "Add the provider's API key." : {
 
     },
@@ -54,6 +57,15 @@
 
     },
     "System" : {
+
+    },
+    "The API key for %@ could not be changed in the Keychain: %@" : {
+
+    },
+    "The API key for %@ could not be deleted from the Keychain, so the provider is still here: %@" : {
+
+    },
+    "The build form holds a signing key, and a document must not carry one. Open Build and choose Remove Signing Keys, then save again." : {
 
     },
     "This provider does not serve this network." : {

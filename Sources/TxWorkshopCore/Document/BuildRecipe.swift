@@ -124,6 +124,12 @@ public struct BuildRecipe: Codable, Sendable, Equatable {
         self.blueprints = blueprints
     }
 
+    private enum CodingKeys: String, CodingKey {
+        case sourceAddresses, utxos, fixedInputs, excludedInputs, outputs, changeAddress, coinSelection, validFrom, validUntil
+        case message, requiredSigners, feeBuffer, cip21Compatible, mints, scriptInputs, collateral, referenceInputs
+        case certificates, withdrawals, votes, proposals, donation, blueprints
+    }
+
     /// Reads recipes saved before a field existed.
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -150,6 +156,48 @@ public struct BuildRecipe: Codable, Sendable, Equatable {
         proposals = try c.decodeIfPresent([ProposalDraft].self, forKey: .proposals) ?? []
         donation = try c.decodeIfPresent(UInt64.self, forKey: .donation)
         blueprints = try c.decodeIfPresent([StoredBlueprint].self, forKey: .blueprints) ?? []
+    }
+
+    /// Writes the recipe. Throws ``RecipeEncodingError/signingKey`` when any
+    /// value holds a signing key, so a document never carries one.
+    public func encode(to encoder: Encoder) throws {
+        guard !holdsSigningKey else { throw RecipeEncodingError.signingKey }
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(sourceAddresses, forKey: .sourceAddresses)
+        try c.encode(utxos, forKey: .utxos)
+        try c.encode(fixedInputs, forKey: .fixedInputs)
+        try c.encode(excludedInputs, forKey: .excludedInputs)
+        try c.encode(outputs, forKey: .outputs)
+        try c.encode(changeAddress, forKey: .changeAddress)
+        try c.encode(coinSelection, forKey: .coinSelection)
+        try c.encodeIfPresent(validFrom, forKey: .validFrom)
+        try c.encodeIfPresent(validUntil, forKey: .validUntil)
+        try c.encode(message, forKey: .message)
+        try c.encode(requiredSigners, forKey: .requiredSigners)
+        try c.encodeIfPresent(feeBuffer, forKey: .feeBuffer)
+        try c.encode(cip21Compatible, forKey: .cip21Compatible)
+        try c.encode(mints, forKey: .mints)
+        try c.encode(scriptInputs, forKey: .scriptInputs)
+        try c.encode(collateral, forKey: .collateral)
+        try c.encode(referenceInputs, forKey: .referenceInputs)
+        try c.encode(certificates, forKey: .certificates)
+        try c.encode(withdrawals, forKey: .withdrawals)
+        try c.encode(votes, forKey: .votes)
+        try c.encode(proposals, forKey: .proposals)
+        try c.encodeIfPresent(donation, forKey: .donation)
+        try c.encode(blueprints, forKey: .blueprints)
+    }
+}
+
+/// Why a build recipe cannot be saved.
+public enum RecipeEncodingError: LocalizedError, Sendable, Equatable {
+    case signingKey
+
+    public var errorDescription: String? {
+        switch self {
+        case .signingKey:
+            String(localized: "The build form holds a signing key, and a document must not carry one. Open Build and choose Remove Signing Keys, then save again.", bundle: #bundle)
+        }
     }
 }
 

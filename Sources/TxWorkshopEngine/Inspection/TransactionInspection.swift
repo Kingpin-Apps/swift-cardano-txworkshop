@@ -20,8 +20,10 @@ public struct TransactionInspection: Sendable, Equatable {
     public internal(set) var datums: [DatumDetail]
     public let metadata: [MetadataEntry]
     public let requiredSigners: [String]
-    /// The key hashes of the keys that signed, from the vkey witnesses.
+    /// The key hashes of the keys that signed: the vkey witnesses that verify.
     public let signers: [String]
+    /// The key hashes of vkey witnesses that do not verify.
+    public var invalidSigners: [String] = []
     /// Each certificate, field by field.
     public var certificates: [CertificateDetail] = []
 

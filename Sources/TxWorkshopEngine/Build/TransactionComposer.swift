@@ -9,7 +9,13 @@ import TxWorkshopCore
 /// Builds a transaction from a ``BuildRecipe`` with swift-cardano-txbuilder:
 /// coin selection, change, min-ADA and the fee, iterated to a fixed point.
 public struct TransactionComposer: Sendable {
-    public init() {}
+    public typealias ContextMaker = TransactionFetcher.ContextMaker
+
+    private let makeContext: ContextMaker
+
+    public init(makeContext: @escaping ContextMaker = { try await ChainContextFactory().makeContext(for: $0, apiKey: $1) }) {
+        self.makeContext = makeContext
+    }
 
     /// A built, unsigned transaction and what went into it.
     public struct Composition: Sendable, Equatable {
@@ -67,9 +73,10 @@ public struct TransactionComposer: Sendable {
         }
     }
 
-    /// Builds `recipe`. Protocol parameters come from `snapshot`, else from
-    /// `provider`; addresses' UTxOs from the recipe, and from `provider`
-    /// when given.
+    /// Builds `recipe`. Protocol parameters come from `provider` when given,
+    /// else from `snapshot`: they set the fee, and a snapshot may have come
+    /// with someone else's document. Addresses' UTxOs come from the recipe,
+    /// and from `provider` when given.
     @concurrent
     public func compose(
         _ recipe: BuildRecipe, snapshot: ChainContextSnapshot?, network: CardanoNetwork?,
@@ -77,6 +84,7 @@ public struct TransactionComposer: Sendable {
     ) async throws -> Composition {
         // The recipe's values are read in any form they were given in; some
         // (a key hash for an address) need the network.
+        let recipe = recipe.resolvingDataWithForms()
         let problems = RecipeCheck.problems(recipe, network: network)
         guard problems.isEmpty else { throw ComposeError.invalidRecipe(problems) }
         return try await ValueReader.$buildNetwork.withValue(network) {
@@ -89,24 +97,37 @@ public struct TransactionComposer: Sendable {
         provider: ProviderConfiguration?, apiKey: String?
     ) async throws -> Composition {
         let live: (any ChainContext)? = if let provider {
-            try await ChainContextFactory().makeContext(for: provider, apiKey: apiKey)
+            try await makeContext(provider, apiKey)
         } else {
             nil
         }
-        let parameters: ProtocolParameters
-        if let saved = TransactionValidation.protocolParameters(snapshot) {
-            parameters = saved
-        } else if let live {
-            parameters = try await live.protocolParameters()
-        } else {
-            throw ComposeError.noProtocolParameters
-        }
+        let parameters = try await Self.protocolParameters(live: live, snapshot: snapshot)
         let context = WorkshopChainContext(
             network: network, parameters: parameters, known: try recipe.utxos.map(Self.utxo),
             resolvable: TransactionValidation.utxos(snapshot),
             tipSlot: live == nil ? snapshot?.tipSlot : nil, live: live
         )
         return try await build(recipe, context: context, parameters: parameters)
+    }
+
+    /// The provider's protocol parameters when there is one, else the
+    /// snapshot's.
+    static func protocolParameters(live: (any ChainContext)?, snapshot: ChainContextSnapshot?) async throws -> ProtocolParameters {
+        if let live {
+            do {
+                return try await live.protocolParameters()
+            } catch {
+                throw ComposeError.parametersNotFetched(String(describing: error))
+            }
+        }
+        guard let saved = TransactionValidation.protocolParameters(snapshot) else { throw ComposeError.noProtocolParameters }
+        // Far above any real deposit, and low enough that a transaction's
+        // worth of them adds up.
+        let deposits = [saved.stakeAddressDeposit, saved.stakePoolDeposit, saved.dRepDeposit, saved.govActionDeposit]
+        guard deposits.allSatisfy({ $0 <= 1_000_000_000_000_000 / 100 }) else {
+            throw ComposeError.badGovernance("The document's protocol parameters ask for a deposit no network has. Fetch chain data again.")
+        }
+        return saved
     }
 
     func build(_ recipe: BuildRecipe, context: WorkshopChainContext, parameters: ProtocolParameters) async throws -> Composition {
@@ -117,7 +138,7 @@ public struct TransactionComposer: Sendable {
         case .largestFirst: [LargestFirstSelector(), RandomImproveMultiAsset()]
         }
         let builder = TxBuilder(context: context, utxoSelectors: selectors)
-        builder.feeBuffer = recipe.feeBuffer.map { Int($0) }
+        builder.feeBuffer = try recipe.feeBuffer.map { try Self.fits($0, "The fee buffer") }
         builder.cip21Compatible = recipe.cip21Compatible
         builder.validityStart = recipe.validFrom.map { SlotNumber($0) }
         builder.ttl = recipe.validUntil.map { SlotNumber($0) }
@@ -241,7 +262,7 @@ public struct TransactionComposer: Sendable {
         let multiAsset = try Self.multiAsset(draft.assets.map { ($0.policyID, $0.assetNameHex, $0.quantity) })
         var output = TransactionOutput(
             address: try address(draft.address),
-            amount: Value(coin: Int64(draft.lovelace ?? 0), multiAsset: multiAsset),
+            amount: Value(coin: BigInt(try fits(draft.lovelace ?? 0, "An output's lovelace") as Int64), multiAsset: multiAsset),
             postAlonzo: true
         )
         switch draft.datum {
@@ -251,11 +272,7 @@ public struct TransactionComposer: Sendable {
             guard let bytes = try? TxDocumentCodec.bytes(fromHex: hex), bytes.count == 32 else { throw ComposeError.badDatum }
             output.datumOption = DatumOption(datum: .datumHash(DatumHash(payload: bytes)))
         case .inline(let text):
-            let hex = try ValueReader.value(.plutusData, text) { _ in ComposeError.badDatum }
-            guard let bytes = try? TxDocumentCodec.bytes(fromHex: hex), let data = try? PlutusData.fromCBOR(data: bytes) else {
-                throw ComposeError.badDatum
-            }
-            output.datumOption = DatumOption(datum: .data(data))
+            output.datumOption = DatumOption(datum: .data(try plutusData(text, what: "the datum for \(draft.address)")))
         case .hashed(let text):
             output.datumHash = try datumHash(datum: .plutusData(try plutusData(text, what: "the datum for \(draft.address)")))
         }
@@ -314,9 +331,17 @@ public struct TransactionComposer: Sendable {
             guard let nameBytes, nameBytes.count <= 32, let name = try? AssetName(payload: nameBytes) else {
                 throw ComposeError.badAsset("\(nameHex) is not an asset name of up to 32 bytes in hex.")
             }
-            policies[ScriptHash(payload: policyBytes), default: [:]][name, default: 0] += quantity
+            let (sum, overflow) = policies[ScriptHash(payload: policyBytes), default: [:]][name, default: 0].addingReportingOverflow(quantity)
+            guard !overflow else { throw ComposeError.badAsset("the quantities of \(policyHex).\(nameValue) add up to more than the ledger can hold.") }
+            policies[ScriptHash(payload: policyBytes), default: [:]][name] = sum
         }
         return MultiAsset(policies.mapValues { Asset($0) })
+    }
+
+    /// `value` in the signed type the builder counts in.
+    static func fits<T: FixedWidthInteger & SignedInteger>(_ value: UInt64, _ what: String) throws -> T {
+        guard let exact = T(exactly: value) else { throw ComposeError.builder("\(what), \(value), is more than the ledger can hold.") }
+        return exact
     }
 
     /// Label 674 metadata: `{"msg": [line, …]}`, lines split at 64 bytes.
@@ -342,6 +367,8 @@ public struct TransactionComposer: Sendable {
 
 public enum ComposeError: Error, Sendable, Equatable, CustomStringConvertible {
     case noProtocolParameters
+    /// The provider did not give its protocol parameters.
+    case parametersNotFetched(String)
     case noChangeAddress
     case badAddress(String)
     case badUTxO(String)
@@ -363,6 +390,7 @@ public enum ComposeError: Error, Sendable, Equatable, CustomStringConvertible {
         case .invalidRecipe(let problems):
             (["Fix these first:"] + problems.map { "• \($0)" }).joined(separator: "\n")
         case .noProtocolParameters: "Building needs protocol parameters: fetch chain data, enter them by hand, or pick a provider."
+        case .parametersNotFetched(let reason): "The provider did not give the protocol parameters the fee depends on, so nothing was built: \(reason)"
         case .noChangeAddress: "Add a source address or a change address."
         case .badAddress(let text): "\"\(text)\" is not an address."
         case .badUTxO(let start): "The UTxO starting \(start)… is not UTxO CBOR."
@@ -385,7 +413,7 @@ extension TransactionComposer {
     /// to keep, so it builds offline later.
     @concurrent
     public func utxos(at addresses: [String], provider: ProviderConfiguration, apiKey: String?) async throws -> [String] {
-        let chain = try await ChainContextFactory().makeContext(for: provider, apiKey: apiKey)
+        let chain = try await makeContext(provider, apiKey)
         var found: [String] = []
         for text in addresses where !text.trimmingCharacters(in: .whitespaces).isEmpty {
             for utxo in try await chain.utxos(address: try Self.address(text)) {

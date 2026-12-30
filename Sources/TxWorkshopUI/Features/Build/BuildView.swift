@@ -25,6 +25,9 @@ struct BuildView: View {
     /// Certificate files that could not be read, by name, with why.
     @State private var certificateFileProblems: [String] = []
     @State private var isConfirmingReset = false
+    /// Whether the form holds a signing key, from a document saved before the
+    /// app stopped keeping them.
+    @State private var holdsSigningKey = false
     /// The open governance actions, kept while the form is open.
     @State private var openActions = OpenActionsCache()
 
@@ -41,6 +44,11 @@ struct BuildView: View {
 
     var body: some View {
         Form {
+            if holdsSigningKey {
+                Section {
+                    SigningKeyWarning(onRemove: removeSigningKeys)
+                }
+            }
             if !session.importNotes.isEmpty {
                 Section {
                     ForEach(session.importNotes) { note in
@@ -204,7 +212,7 @@ struct BuildView: View {
                     Text("Set the network in Overview first.", bundle: #bundle)
                 } else {
                     VStack(alignment: .leading, spacing: TWSpacing.xs) {
-                        Text("Protocol parameters come from the document's chain data, or the provider. Without a provider, only pasted UTxOs are spent.", bundle: #bundle)
+                        Text("Protocol parameters come from the provider, or without one from the document's chain data. Without a provider, only pasted UTxOs are spent.", bundle: #bundle)
                         Text("For hardware wallets, the transaction is written the way Ledger, Trezor and Keystone ask, and the fee is worked out from those bytes.", bundle: #bundle)
                     }
                 }
@@ -239,7 +247,7 @@ struct BuildView: View {
                     .labelStyle(.status(TWColor.failure))
                 }
             case .loaded(let built):
-                CompositionSections(composition: built, onUse: { use(built) })
+                CompositionSections(composition: built, utxos: document.knownUTxOs, onUse: { use(built) })
             }
         }
         .formStyle(.grouped)
@@ -258,17 +266,20 @@ struct BuildView: View {
         .onChange(of: document.content.recipe) { _, saved in
             if let saved, saved != recipe { recipe = saved }
         }
-        .onChange(of: recipe) {
-            if checksRecipe { problems = RecipeCheck.problems(recipe, network: document.content.network) }
-        }
-        // Choosing which UTxOs to spend builds again at once, so the result
-        // shown is always for the inputs chosen.
-        .onChange(of: [recipe.fixedInputs, recipe.excludedInputs]) {
+        .onChange(of: recipe, initial: true) { old, new in
+            holdsSigningKey = new.holdsSigningKey
+            if checksRecipe { problems = RecipeCheck.problems(new, network: document.content.network) }
+            guard old != new else { return }
+            // The result shown is always for the form as it is: choosing which
+            // UTxOs to spend builds again at once, and any other change takes
+            // the old result away.
             switch composition {
-            case .loaded, .failed: build()
+            case .loaded, .failed:
+                if [old.fixedInputs, old.excludedInputs] != [new.fixedInputs, new.excludedInputs] { build() } else { composition = .idle }
             case .idle, .loading: break
             }
         }
+        .onChange(of: document.content.network) { composition = .idle }
         .confirmationDialog(String(localized: "Start over?", bundle: #bundle), isPresented: $isConfirmingReset) {
             Button(role: .destructive, action: reset) { Text("Start Over", bundle: #bundle) }
         } message: {
@@ -288,6 +299,16 @@ struct BuildView: View {
         certificateFileProblems = []
         session.importNotes = []
         document.update({ $0.recipe = nil }, actionName: LocalizedStringResource("Start Over", bundle: #bundle), undoManager: undoManager)
+    }
+
+    /// Replaces each signing key by the public value it stands for, here and in
+    /// the document.
+    private func removeSigningKeys() {
+        let cleaned = recipe.removingSigningKeys(network: document.content.network)
+        recipe = cleaned
+        if document.content.recipe?.holdsSigningKey == true {
+            document.update({ $0.recipe = cleaned }, actionName: LocalizedStringResource("Remove Signing Keys", bundle: #bundle), undoManager: undoManager)
+        }
     }
 
     /// What the recipe's addresses say about its network.
@@ -322,6 +343,11 @@ struct BuildView: View {
         Task {
             do {
                 let built = try await TransactionComposer().compose(recipe, snapshot: snapshot, network: network, provider: provider, apiKey: apiKey)
+                // Changed meanwhile: this is not what the form says now.
+                guard self.recipe == recipe, document.content.network == network else {
+                    composition = .idle
+                    return
+                }
                 composition = .loaded(built)
                 lastSpent = built.spent
             } catch {

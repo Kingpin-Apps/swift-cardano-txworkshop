@@ -1,6 +1,7 @@
 import Foundation
 import SwiftUI
 import TxWorkshopCore
+import TxWorkshopEngine
 import UniformTypeIdentifiers
 
 /// An open TxWorkshop document.
@@ -17,6 +18,10 @@ public final class TxWorkshopDocument: Document {
     public nonisolated static let writableContentTypes: [UTType] = TxDocumentFormat.allCases.map(\.contentType)
 
     public private(set) var content: TxDocumentContent
+
+    /// What this app fetched itself while the document is open. Kept in
+    /// memory only: a file can't vouch for its own chain data.
+    var fetched = FetchedChainData()
 
     public init(content: TxDocumentContent = TxDocumentContent()) {
         self.content = content

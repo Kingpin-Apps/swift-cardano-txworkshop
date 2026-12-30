@@ -21,7 +21,7 @@ public struct RecipeProblem: Sendable, Equatable, Identifiable, CustomStringConv
 public enum RecipeCheck {
     public static func problems(_ recipe: BuildRecipe, network: CardanoNetwork?) -> [RecipeProblem] {
         var check = Checker(network: network)
-        check.recipe(recipe)
+        check.recipe(recipe.resolvingDataWithForms())
         return check.found
     }
 }
@@ -65,8 +65,66 @@ private struct Checker {
         list.flatMap { $0.split(whereSeparator: \.isNewline).map(String.init) }.filter { !blank($0) }
     }
 
+    /// Checks Plutus data the recipe holds, and that its blueprint form, when
+    /// it has one, shows the same data: the form is what the person reads, and
+    /// the data is what is built.
+    mutating func data(
+        _ text: String, form: BlueprintForm?, _ role: BlueprintRole, required: Bool = true,
+        _ place: String, _ field: String, _ item: UUID?
+    ) {
+        if let form {
+            let before = found.count
+            blueprint(form, role, place, field, item)
+            if found.count == before, !BlueprintCatalog.agrees(form, with: text, role: role, in: blueprints) {
+                add(place, field, "The form shows other data than the recipe holds. Choose Raw to see the data, or change the form to write it again.", item)
+            }
+            return
+        }
+        if blank(text) {
+            if required { add(place, field, "Empty.", item) }
+            return
+        }
+        do {
+            _ = try ValueReader.storedPlutusData(text)
+        } catch {
+            add(place, field, String(describing: error), item)
+        }
+    }
+
+    /// Checks a script's blueprint parameters, and that the script is the one
+    /// they make.
+    mutating func parameters(_ parameters: BlueprintParameters, _ script: ScriptDraft?, _ place: String, _ item: UUID) {
+        let problems = BlueprintCatalog.problems(parameters, in: blueprints)
+        for problem in problems { add(place, "Script parameters", problem.description, item) }
+        guard problems.isEmpty, let script, case .plutus = script else { return }
+        if !BlueprintCatalog.agrees(parameters, with: script, in: blueprints) {
+            add(place, "Script parameters", "The script is not the one these parameters make. Change a parameter to make it again, or choose the validator again.", item)
+        }
+    }
+
+    /// Checks that amounts that are added together stay in the ledger's range.
+    mutating func total(_ amounts: [UInt64], _ place: String, _ field: String) {
+        var sum: UInt64 = 0
+        for amount in amounts {
+            let (next, overflow) = sum.addingReportingOverflow(amount)
+            guard !overflow, next <= UInt64(Int64.max) else {
+                add(place, field, "The lovelace adds up to more than the ledger can hold.")
+                return
+            }
+            sum = next
+        }
+    }
+
     mutating func recipe(_ r: BuildRecipe) {
         blueprints = r.blueprints
+        if r.holdsSigningKey {
+            add("Recipe", "Signing key", "A value here is a signing key. Choose Remove Signing Keys: whoever opens the document could use it.")
+        }
+        total(r.outputs.compactMap(\.lovelace) + [r.feeBuffer ?? 0, r.donation ?? 0], "Outputs", "Lovelace")
+        total(r.withdrawals.map(\.lovelace), "Withdrawals", "Lovelace")
+        for slot in [r.validFrom, r.validUntil].compactMap(\.self) where slot > UInt64(Int64.max) {
+            add("Options", "Validity", "Slot \(slot) is past any slot the chain will reach.")
+        }
         let sources = lines(r.sourceAddresses)
         for address in sources { value(.address, address, "Sources", "Source address") }
         for input in lines(r.fixedInputs) { value(.transactionInput, input, "Sources", "Inputs to spend") }
@@ -99,18 +157,8 @@ private struct Checker {
                 } else if (try? TxDocumentCodec.bytes(fromHex: hash.trimmingCharacters(in: .whitespaces)))?.count != 32 {
                     add(place, "Datum hash", "A datum hash is 32 bytes in hex.", output.id)
                 }
-            case .inline(let data):
-                if let form = output.datumForm {
-                    blueprint(form, .datum, place, "Inline datum", output.id)
-                } else {
-                    value(.plutusData, data, place, "Inline datum", output.id)
-                }
-            case .hashed(let data):
-                if let form = output.datumForm {
-                    blueprint(form, .datum, place, "Datum", output.id)
-                } else {
-                    value(.plutusData, data, place, "Datum", output.id)
-                }
+            case .inline(let text): data(text, form: output.datumForm, .datum, place, "Inline datum", output.id)
+            case .hashed(let text): data(text, form: output.datumForm, .datum, place, "Datum", output.id)
             }
             if let reference = output.referenceScript, !blank(reference) {
                 guard (try? TxDocumentCodec.bytes(fromHex: reference.trimmingCharacters(in: .whitespacesAndNewlines))) != nil else {
@@ -128,15 +176,11 @@ private struct Checker {
                 value(.assetName, asset.assetNameHex, required: false, place, "Asset name", mint.id)
                 if asset.quantity == 0 { add(place, "Quantity", "Zero mints nothing; use a positive number to mint or negative to burn.", mint.id) }
             }
-            if let parameters = mint.scriptParameters {
-                for problem in BlueprintCatalog.problems(parameters, in: blueprints) { add(place, "Script parameters", problem.description, mint.id) }
-            }
+            if let values = mint.scriptParameters { parameters(values, mint.script, place, mint.id) }
             if case .plutus = mint.script {
-                if let form = mint.redeemerForm {
-                    blueprint(form, .redeemer, place, "Redeemer", mint.id)
-                } else {
-                    value(.plutusData, mint.redeemer, place, "Redeemer", mint.id)
-                }
+                data(mint.redeemer, form: mint.redeemerForm, .redeemer, place, "Redeemer", mint.id)
+            } else if case .reference = mint.script, mint.redeemerForm != nil || !blank(mint.redeemer) {
+                data(mint.redeemer, form: mint.redeemerForm, .redeemer, place, "Redeemer", mint.id)
             }
         }
 
@@ -144,26 +188,20 @@ private struct Checker {
             let place = "Script input \(i + 1)"
             value(.transactionInput, input.input, place, "UTxO", input.id)
             if let draft = input.script { script(draft, place, "Script", input.id) }
-            if let parameters = input.scriptParameters {
-                for problem in BlueprintCatalog.problems(parameters, in: blueprints) { add(place, "Script parameters", problem.description, input.id) }
-            }
-            if let form = input.datumForm {
-                blueprint(form, .datum, place, "Datum", input.id)
-            } else {
-                value(.plutusData, input.datum, required: false, place, "Datum", input.id)
-            }
-            if let form = input.redeemerForm {
-                blueprint(form, .redeemer, place, "Redeemer", input.id)
-            } else {
-                value(.plutusData, input.redeemer, place, "Redeemer", input.id)
-            }
+            if let values = input.scriptParameters { parameters(values, input.script, place, input.id) }
+            data(input.datum, form: input.datumForm, .datum, required: false, place, "Datum", input.id)
+            data(input.redeemer, form: input.redeemerForm, .redeemer, place, "Redeemer", input.id)
         }
 
         for (i, item) in r.certificates.enumerated() {
             certificate(item.certificate, number: i + 1, item.id)
         }
 
+        var accounts: Set<String> = []
         for (i, withdrawal) in r.withdrawals.enumerated() {
+            if let account = try? ValueReader.read(.stakeAddress, text: withdrawal.stakeAddress, network: network).value, !accounts.insert(account).inserted {
+                add("Withdrawal \(i + 1)", "Stake address", "Another withdrawal is from this stake address. A transaction withdraws from each once.", withdrawal.id)
+            }
             value(.stakeAddress, withdrawal.stakeAddress, "Withdrawal \(i + 1)", "Stake address", withdrawal.id)
         }
 

@@ -122,10 +122,10 @@ public enum CertificateFile {
         let relays: [RelayDraft] = (params.relays ?? []).map { relay in
             switch relay {
             case .singleHostAddr(let host):
-                if let ipv4 = host.ipv4 { return RelayDraft(kind: .ipv4, host: ipv4.address, port: host.port.map { UInt16($0) }) }
-                return RelayDraft(kind: .ipv6, host: host.ipv6?.address ?? "", port: host.port.map { UInt16($0) })
+                if let ipv4 = host.ipv4 { return RelayDraft(kind: .ipv4, host: ipv4.address, port: host.port.flatMap { UInt16(exactly: $0) }) }
+                return RelayDraft(kind: .ipv6, host: host.ipv6?.address ?? "", port: host.port.flatMap { UInt16(exactly: $0) })
             case .singleHostName(let host):
-                return RelayDraft(kind: .dnsName, host: host.dnsName ?? "", port: host.port.map { UInt16($0) })
+                return RelayDraft(kind: .dnsName, host: host.dnsName ?? "", port: host.port.flatMap { UInt16(exactly: $0) })
             case .multiHostName(let host):
                 return RelayDraft(kind: .srvName, host: host.dnsName ?? "", port: nil)
             }

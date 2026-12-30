@@ -10,18 +10,27 @@ public struct RequiredSignatures: Sendable, Equatable {
         public let keyHash: String
         /// What needs it: "input …#0", "required signer", "certificate 1", ….
         public let reasons: [String]
+        /// Whether a signature by this key that verifies is there.
         public let isSigned: Bool
+        /// The inputs and collateral that need it, whose owner only their
+        /// UTxOs tell.
+        public let inputs: [String]
         public var id: String { keyHash }
     }
 
     public let signers: [Signer]
     /// Witnesses for keys nothing in the transaction asks for.
     public let extraWitnesses: [String]
+    /// Keys (hashes, hex) whose witness is not a signature of this
+    /// transaction. They count as not signed.
+    public let invalidWitnesses: [String]
     /// Inputs whose address could not be read because their UTxO is not
     /// known; their payment keys are missing from ``signers``.
     public let unresolvedInputs: [String]
 
-    public var isComplete: Bool { unresolvedInputs.isEmpty && signers.allSatisfy(\.isSigned) }
+    /// Whether every signature is there. The chain refuses a transaction with
+    /// an invalid one, even one nothing asks for.
+    public var isComplete: Bool { unresolvedInputs.isEmpty && invalidWitnesses.isEmpty && signers.allSatisfy(\.isSigned) }
 
     /// Reads what `bytes` needs signed. Input UTxOs come from `utxos` (CBOR
     /// hex, as the chain snapshot and recipe keep them).
@@ -38,6 +47,7 @@ public struct RequiredSignatures: Sendable, Equatable {
         }
 
         var unresolved: [String] = []
+        var owned: [String: [String]] = [:]
         let body = transaction.transactionBody
         for (kind, inputs) in [("input", body.inputs.asArray), ("collateral", body.collateral?.asList ?? [])] {
             for input in inputs {
@@ -48,6 +58,7 @@ public struct RequiredSignatures: Sendable, Equatable {
                 }
                 if case .verificationKeyHash(let hash)? = utxo.output.address.paymentPart {
                     need(hash.payload.hex, "\(kind) \(id)")
+                    owned[hash.payload.hex, default: []].append(id)
                 }
             }
         }
@@ -91,11 +102,18 @@ public struct RequiredSignatures: Sendable, Equatable {
             for hash in keyHashes(in: script) { need(hash, "native script") }
         }
 
-        let signed = Set(try (transaction.transactionWitnessSet.vkeyWitnesses?.asList ?? []).map(WitnessAssembler.keyHash))
-        let signers = reasons.keys.sorted().map { Signer(keyHash: $0, reasons: reasons[$0]!, isSigned: signed.contains($0)) }
+        var signed: Set<String> = []
+        var present: Set<String> = []
+        for witness in transaction.transactionWitnessSet.vkeyWitnesses?.asList ?? [] {
+            let hash = try WitnessAssembler.keyHash(witness)
+            present.insert(hash)
+            if WitnessAssembler.verifies(witness, id: transaction.id) { signed.insert(hash) }
+        }
+        let signers = reasons.keys.sorted().map { Signer(keyHash: $0, reasons: reasons[$0]!, isSigned: signed.contains($0), inputs: owned[$0] ?? []) }
         return RequiredSignatures(
             signers: signers,
             extraWitnesses: signed.subtracting(reasons.keys).sorted(),
+            invalidWitnesses: present.subtracting(signed).sorted(),
             unresolvedInputs: unresolved
         )
     }

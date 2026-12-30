@@ -68,7 +68,7 @@ struct RedeemerEditSheet: View {
                 }
             }
             .onAppear {
-                text = hex
+                text = ValueReader.stored(cborHex: hex)
                 if let form {
                     value = form.value
                     usesForm = true

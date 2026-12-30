@@ -6,6 +6,8 @@ import TxWorkshopEngine
 /// that makes it the document's.
 struct CompositionSections: View {
     let composition: TransactionComposer.Composition
+    /// The UTxOs the document holds, to price reference scripts.
+    let utxos: [String]
     let onUse: () -> Void
 
     var body: some View {
@@ -34,6 +36,7 @@ struct CompositionSections: View {
                     Text(verbatim: TWFormat.ada(composition.refunds)).font(TWFont.figure)
                 }
             }
+            UnusualFeeNotice(transaction: composition.transaction, utxos: utxos)
             DisclosureGroup {
                 ForEach(composition.inputs, id: \.self) { input in
                     CopyableBytes(input)

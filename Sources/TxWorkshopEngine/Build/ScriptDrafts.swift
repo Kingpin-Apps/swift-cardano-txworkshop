@@ -52,8 +52,7 @@ extension TransactionComposer {
     }
 
     static func plutusData(_ text: String, what: String) throws -> PlutusData {
-        let hex = try ValueReader.value(.plutusData, text) { _ in ComposeError.badPlutusData(what) }
-        guard let bytes = try? TxDocumentCodec.bytes(fromHex: hex), let data = try? PlutusData.fromCBOR(data: bytes) else {
+        guard let hex = try? ValueReader.storedPlutusData(text).value, let bytes = try? TxDocumentCodec.bytes(fromHex: hex), let data = try? PlutusData.fromCBOR(data: bytes) else {
             throw ComposeError.badPlutusData(what)
         }
         return data

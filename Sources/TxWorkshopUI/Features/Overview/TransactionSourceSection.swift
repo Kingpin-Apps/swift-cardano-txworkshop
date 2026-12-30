@@ -110,7 +110,10 @@ extension TxWorkshopDocument {
         update({ content in
             content.transaction = new.transaction
             content.envelope = new.envelope
-            content.network = network ?? content.network ?? Self.network(of: new.transaction)
+            let previous = content.network
+            content.network = network ?? previous ?? Self.network(of: new.transaction)
+            // Chain data from another network says nothing about this one.
+            if previous != nil, content.network != previous { content.chainContext = nil }
             content.witnesses.removeAll { !carried.contains($0.keyHash) }
         }, actionName: actionName, undoManager: undoManager)
     }

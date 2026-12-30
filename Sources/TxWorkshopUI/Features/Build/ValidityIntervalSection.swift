@@ -78,7 +78,10 @@ struct ValidityIntervalSection: View {
             if let clock {
                 recipe.validUntil = clock.slot(at: anchor(clock).addingTimeInterval(Self.defaultDuration))
             } else {
-                recipe.validUntil = (recipe.validFrom ?? document.content.chainContext?.tipSlot).map { $0 + UInt64(Self.defaultDuration) } ?? 0
+                recipe.validUntil = (recipe.validFrom ?? document.content.chainContext?.tipSlot).map { start in
+                    let (end, overflow) = start.addingReportingOverflow(UInt64(Self.defaultDuration))
+                    return overflow ? start : end
+                } ?? 0
             }
         }
     }

@@ -36,6 +36,9 @@ struct KeysSection: View {
                     .buttonStyle(.borderless)
                 }
             }
+            if let problem = keys.lastError {
+                TWErrorText(problem)
+            }
             Button(action: onAdd) {
                 Label {
                     Text("Add a Signing Key…", bundle: #bundle)

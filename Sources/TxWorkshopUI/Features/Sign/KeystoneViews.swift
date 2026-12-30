@@ -55,6 +55,8 @@ struct KeystoneSignSheet: View {
     let undoManager: UndoManager?
     @Environment(\.dismiss) private var dismiss
     @State private var session: KeystoneQRSession?
+    /// The transaction ``session`` asks the Keystone to sign.
+    @State private var requested: Data?
     @State private var frame = ""
     @State private var isScanning = false
     @State private var progress = 0
@@ -111,6 +113,7 @@ struct KeystoneSignSheet: View {
                     let request = try HardwareSigning.request(for: bytes, utxos: knownUTxOs, account: account.model)
                     let session = try KeystoneQRSession(request: request)
                     self.session = session
+                    requested = bytes
                     // Cycle the frames of the animated code until the person
                     // moves on to scanning.
                     while !Task.isCancelled {
@@ -126,22 +129,20 @@ struct KeystoneSignSheet: View {
     }
 
     private func ingest(_ scanned: String) {
-        guard let session, let bytes = document.content.transaction else { return }
+        guard let session, let bytes = requested else { return }
         do {
             switch try session.ingest(scanned: scanned) {
             case .needMore:
                 progress = session.progress
             case .complete(let witnessSet):
-                let witnesses = try WitnessAssembler.witnesses(from: witnessSet)
+                let witnesses = try WitnessAssembler.verified(try WitnessAssembler.witnesses(from: witnessSet), for: bytes)
                 let signed = try WitnessAssembler.merge(bytes, adding: witnesses)
                 let records = try witnesses.map { witness in
                     CollectedWitness(label: account.name, keyHash: try WitnessAssembler.keyHash(witness), witnessCBOR: try WitnessAssembler.cborHex(witness), addedAt: .now)
                 }
-                document.update({ content in
-                    content.transaction = signed
-                    content.envelope = nil
-                    content.witnesses += records
-                }, actionName: LocalizedStringResource("Sign with Keystone", bundle: #bundle), undoManager: undoManager)
+                try document.addSignatures(
+                    signed, to: bytes, records: records, actionName: LocalizedStringResource("Sign with Keystone", bundle: #bundle), undoManager: undoManager
+                )
                 dismiss()
             }
         } catch {

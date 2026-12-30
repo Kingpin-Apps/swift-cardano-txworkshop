@@ -269,6 +269,7 @@ public final class ProviderSettingsStore {
                 settings.selection[provider.network.id] = provider.id
             }
         }
+        var failure: String?
         if let apiKey {
             do {
                 if apiKey.isEmpty {
@@ -277,19 +278,29 @@ public final class ProviderSettingsStore {
                     try secrets.setSecret(apiKey, for: provider.secretAccount)
                 }
             } catch {
-                lastError = String(describing: error)
+                failure = String(localized: "The API key for \(provider.name) could not be changed in the Keychain: \(String(describing: error))", bundle: #bundle)
             }
         }
         persist()
+        // The settings were saved, but the key was not.
+        if let failure { lastError = failure }
     }
 
+    /// Removes `provider` and its API key. When the Keychain keeps the key,
+    /// the provider stays, so it can be removed again, and ``lastError`` says
+    /// why.
     public func remove(_ provider: ProviderConfiguration) {
+        do {
+            try secrets.removeSecret(for: provider.secretAccount)
+        } catch {
+            lastError = String(localized: "The API key for \(provider.name) could not be deleted from the Keychain, so the provider is still here: \(String(describing: error))", bundle: #bundle)
+            return
+        }
         settings.providers.removeAll { $0.id == provider.id }
         if !settings.removed.contains(provider.id) { settings.removed.append(provider.id) }
         if settings.selection[provider.network.id] == provider.id {
             settings.selection[provider.network.id] = providers(for: provider.network).first?.id
         }
-        try? secrets.removeSecret(for: provider.secretAccount)
         persist()
     }
 

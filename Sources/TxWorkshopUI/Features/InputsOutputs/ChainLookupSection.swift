@@ -19,9 +19,7 @@ struct ChainLookupSection: View {
     var body: some View {
         Section {
             if let snapshot {
-                TWFieldRow(LocalizedStringResource("Looked up", bundle: #bundle)) {
-                    Text(snapshot.fetchedAt, format: .relative(presentation: .named))
-                }
+                ChainDataOriginRows(document: document, date: snapshot.fetchedAt)
             }
             if let problem {
                 Label {
@@ -90,15 +88,23 @@ struct ChainLookupSection: View {
             if let missing = resolved?.missing, !missing.isEmpty {
                 problem = AttributedString(localized: "^[\(missing.count) input](inflect: true) not found.", bundle: #bundle)
             }
+            guard document.content.transaction == transaction, document.content.network == network else {
+                problem = AttributedString(ChainDataFetch.FetchError.documentChanged.description)
+                return
+            }
+            if let resolved { document.fetched.record(utxos: resolved.utxos, network: network) }
+            if let names { document.fetched.record(tokens: names, network: network) }
             let previous = snapshot
             document.update({ content in
                 content.chainContext = ChainContextSnapshot(
-                    fetchedAt: .now,
+                    // Names alone don't make the rest any newer.
+                    fetchedAt: resolved == nil ? previous?.fetchedAt ?? .now : .now,
                     utxos: resolved?.utxos ?? previous?.utxos ?? [],
                     spentInputs: resolved?.spent ?? previous?.spentInputs,
                     tokens: names ?? previous?.tokens,
                     protocolParameters: previous?.protocolParameters,
-                    tipSlot: previous?.tipSlot
+                    tipSlot: previous?.tipSlot,
+                    ledgerState: previous?.ledgerState
                 )
             }, actionName: LocalizedStringResource("Look Up Chain Data", bundle: #bundle), undoManager: undoManager)
         }

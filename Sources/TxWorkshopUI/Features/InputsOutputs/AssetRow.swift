@@ -3,10 +3,17 @@ import SwiftUI
 import TxWorkshopCore
 import TxWorkshopEngine
 
+extension EnvironmentValues {
+    /// The assets (policy and name, hex) the token registry named here, rather
+    /// than the document's chain data.
+    @Entry var fetchedTokens: Set<String> = []
+}
+
 /// A native asset: its readable name, fingerprint and quantity.
 struct AssetRow: View {
     let asset: AssetDetail
     @Environment(\.horizontalSizeClass) private var sizeClass
+    @Environment(\.fetchedTokens) private var fetchedTokens
 
     var body: some View {
         Group {
@@ -81,7 +88,10 @@ struct AssetRow: View {
         if let label = asset.cip67Label { parts.append(Self.meaning(ofLabel: label)) }
         switch asset.nameSource {
         case .cip25?: parts.append(String(localized: "Named in the transaction (CIP-25)", bundle: #bundle))
-        case .registry?: parts.append(String(localized: "Named by the token registry", bundle: #bundle))
+        case .registry? where fetchedTokens.contains(asset.registrySubject):
+            parts.append(String(localized: "Named by the token registry", bundle: #bundle))
+        case .registry?:
+            parts.append(String(localized: "Named by the document, not looked up here", bundle: #bundle))
         case nil: break
         }
         return parts.isEmpty ? nil : AttributedString(parts.joined(separator: " · "))

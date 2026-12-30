@@ -98,10 +98,13 @@ public enum PoolMargin {
                 scale = 100
             }
             let pieces = text.trimmingCharacters(in: .whitespaces).split(separator: ".", omittingEmptySubsequences: false)
-            guard (1...2).contains(pieces.count), pieces.allSatisfy({ $0.allSatisfy(\.isNumber) }),
+            guard (1...2).contains(pieces.count), pieces.allSatisfy({ $0.allSatisfy { $0.isASCII && $0.isNumber } }),
                 let whole = UInt64(pieces[0].isEmpty ? "0" : pieces[0]) else { return nil }
             let fraction = pieces.count == 2 ? String(pieces[1]) : ""
             guard fraction.count <= 15 else { return nil }
+            // A margin is at most 1, or 100 as a percentage; with at most 15
+            // places nothing below overflows.
+            guard whole <= scale else { return nil }
             let places = UInt64(pow(10, Double(fraction.count)))
             numerator = whole * places + (UInt64(fraction.isEmpty ? "0" : fraction) ?? 0)
             denominator = places * scale

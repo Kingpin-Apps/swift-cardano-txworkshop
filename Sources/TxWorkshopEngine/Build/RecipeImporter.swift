@@ -118,7 +118,7 @@ public enum RecipeImporter {
                         (try? data.toCBORData()).map { InspectionBuilder.blake2b256($0) == hash.payload } ?? false
                     }
                     if let datum {
-                        input.datum = TxDocumentCodec.hex(try datum.toCBORData())
+                        input.datum = ValueReader.stored(cborHex: TxDocumentCodec.hex(try datum.toCBORData()))
                     } else {
                         unsupported.append("the datum \(id) is locked with is not in the transaction")
                     }
@@ -307,12 +307,12 @@ public enum RecipeImporter {
             }
         }
         if case .data(let data)? = output.datumOption?.datum {
-            draft.datum = .inline(TxDocumentCodec.hex(try data.toCBORData()))
+            draft.datum = .inline(ValueReader.stored(cborHex: TxDocumentCodec.hex(try data.toCBORData())))
         } else if let hash = datumHash(of: output) {
             let datum = datums.first { data in
                 (try? data.toCBORData()).map { InspectionBuilder.blake2b256($0) == hash.payload } ?? false
             }
-            draft.datum = try datum.map { .hashed(TxDocumentCodec.hex(try $0.toCBORData())) } ?? .hash(hash.payload.hex)
+            draft.datum = try datum.map { .hashed(ValueReader.stored(cborHex: TxDocumentCodec.hex(try $0.toCBORData()))) } ?? .hash(hash.payload.hex)
         }
         if let script = output.script {
             draft.referenceScript = try TransactionComposer.referenceScriptHex(script)

@@ -134,7 +134,7 @@ extension TransactionComposer {
             }
             do {
                 try builder.addProposal(
-                    deposit: Int(parameters.govActionDeposit), rewardAccount: try rewardAccount(proposal.returnAddress),
+                    deposit: try fits(parameters.govActionDeposit, "The deposit"), rewardAccount: try rewardAccount(proposal.returnAddress),
                     govAction: action, anchor: proposalAnchor
                 )
             } catch let error as ComposeError {
@@ -147,7 +147,7 @@ extension TransactionComposer {
 
         if let donation = recipe.donation, donation > 0 {
             do {
-                try builder.addTreasuryDonation(Int(donation))
+                try builder.addTreasuryDonation(try fits(donation, "The donation"))
             } catch {
                 throw ComposeError.builder(String(describing: error))
             }

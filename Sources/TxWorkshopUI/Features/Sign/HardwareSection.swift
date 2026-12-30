@@ -8,8 +8,9 @@ import TxWorkshopEngine
 struct HardwareSection: View {
     let document: TxWorkshopDocument
     let missing: Set<String>
-    let knownUTxOs: [String]
+    let gate: SigningGate
     @Environment(HardwareAccountStore.self) private var accounts
+    @Environment(ProviderSettingsStore.self) private var providers
     @Environment(\.undoManager) private var undoManager
     @State private var isImporting = false
     @State private var signing: HardwareAccountStore.Account?
@@ -29,7 +30,7 @@ struct HardwareSection: View {
                     Spacer()
                     if !missing.isDisjoint(with: account.keyHashes) {
                         Button {
-                            if account.connection.isQR { keystoneSigning = account } else { sign(with: account) }
+                            check(account)
                         } label: {
                             if signing?.id == account.id {
                                 ProgressView()
@@ -37,7 +38,7 @@ struct HardwareSection: View {
                                 Text("Sign", bundle: #bundle)
                             }
                         }
-                        .disabled(signing != nil)
+                        .disabled(signing != nil || gate.isChecking)
                     }
                     Button(role: .destructive) {
                         accounts.remove(account)
@@ -85,31 +86,41 @@ struct HardwareSection: View {
         }
         #if os(iOS)
         .sheet(item: $keystoneSigning) { account in
-            KeystoneSignSheet(document: document, account: account, knownUTxOs: knownUTxOs, undoManager: undoManager)
+            KeystoneSignSheet(document: document, account: account, knownUTxOs: document.knownUTxOs, undoManager: undoManager)
         }
         #endif
     }
 
-    private func sign(with account: HardwareAccountStore.Account) {
-        guard let bytes = document.content.transaction, let network = document.content.network else { return }
-        signing = account
+    /// Checks the inputs, then signs with `account`, or shows its QR codes.
+    private func check(_ account: HardwareAccountStore.Account) {
         problem = nil
-        let utxos = knownUTxOs
+        let provider = ChainDataFetch.provider(for: document, in: providers)
+        let apiKey = provider.flatMap { providers.apiKey(for: $0) }
+        Task {
+            await gate.check(document, provider: provider, apiKey: apiKey, undoManager: undoManager) { bytes in
+                if account.connection.isQR { keystoneSigning = account } else { sign(bytes, with: account) }
+            }
+        }
+    }
+
+    private func sign(_ bytes: Data, with account: HardwareAccountStore.Account) {
+        guard let network = document.content.network else { return }
+        signing = account
+        let utxos = document.knownUTxOs
         Task {
             defer { signing = nil }
             do {
                 let witnesses = try await HardwareSigning().sign(
                     bytes, utxos: utxos, account: account.model, connection: account.connection, network: network
                 )
-                let signed = try WitnessAssembler.merge(bytes, adding: witnesses)
+                let signed = try WitnessAssembler.merge(bytes, adding: try WitnessAssembler.verified(witnesses, for: bytes))
                 let records = try witnesses.map { witness in
                     CollectedWitness(label: account.name, keyHash: try WitnessAssembler.keyHash(witness), witnessCBOR: try WitnessAssembler.cborHex(witness), addedAt: .now)
                 }
-                document.update({ content in
-                    content.transaction = signed
-                    content.envelope = nil
-                    content.witnesses += records
-                }, actionName: LocalizedStringResource("Sign with Hardware Wallet", bundle: #bundle), undoManager: undoManager)
+                try document.addSignatures(
+                    signed, to: bytes, records: records,
+                    actionName: LocalizedStringResource("Sign with Hardware Wallet", bundle: #bundle), undoManager: undoManager
+                )
             } catch {
                 problem = String(describing: error)
             }

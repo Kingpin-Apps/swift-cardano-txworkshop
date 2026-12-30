@@ -31,6 +31,25 @@ struct ValueField: View {
     /// The form of the last file read, while the field still holds its value.
     @State private var loaded: ReadValue?
     @State private var fileProblem: String?
+    /// What was typed for Plutus data, while the recipe keeps it in a form that
+    /// reads one way only.
+    @State private var typed: String?
+    /// What was done with a signing key put in the field.
+    @State private var removedKey: ValueReader.WithoutSigningKeys?
+
+    /// The text to edit. Digits typed as Plutus data are a number, and are kept
+    /// as one.
+    private var editedText: Binding<String> {
+        guard kind == .plutusData else { return $text }
+        return Binding {
+            if let typed, ValueReader.stored(typed: typed) == text { typed } else { ValueReader.typed(stored: text) }
+        } set: { new in
+            // Fields write back what they show; that is not typing.
+            guard new != ValueReader.typed(stored: text) || typed != nil else { return }
+            typed = new
+            text = ValueReader.stored(typed: new)
+        }
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: TWSpacing.xxs) {
@@ -39,7 +58,7 @@ struct ValueField: View {
                 .foregroundStyle(TWColor.secondaryText)
                 .accessibilityHidden(true)
             HStack(alignment: .firstTextBaseline) {
-                TextField(text: $text, axis: axis) { prompt }
+                TextField(text: editedText, axis: axis) { prompt }
                     .labelsHidden()
                     .font(TWFont.bytesSmall)
                     .autocorrectionDisabled()
@@ -67,12 +86,29 @@ struct ValueField: View {
         }
         // A file that couldn't be read says so only until the field changes:
         // a value typed or pasted after it is judged on its own.
-        .onChange(of: text) { fileProblem = nil }
+        .onChange(of: text) { _, new in
+            fileProblem = nil
+            guard let without = ValueReader.withoutSigningKeys(new, kind: kind, network: network) else { return }
+            // Gone before anything can save it.
+            removedKey = without
+            typed = nil
+            text = without.text
+        }
     }
 
     @ViewBuilder private var status: some View {
         if let fileProblem {
             caption(fileProblem, systemImage: "exclamationmark.triangle", color: TWColor.warning)
+        } else if let removedKey, removedKey.text == text {
+            caption(
+                removedKey.note, systemImage: removedKey.isReplaced ? "checkmark.circle" : "exclamationmark.triangle",
+                color: removedKey.isReplaced ? TWColor.success : TWColor.warning
+            )
+        } else if kind == .plutusData, let both = ValueReader.ambiguous(text) {
+            AmbiguousDataChoice(both: both) { chosen in
+                typed = nil
+                text = chosen
+            }
         } else if let loaded, loaded.value == text {
             caption(loaded.form, systemImage: "checkmark.circle", color: TWColor.success)
         } else if !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
@@ -111,6 +147,60 @@ struct ValueField: View {
             text = read.value
         } catch {
             fileProblem = "\(url.lastPathComponent): \(error)"
+        }
+    }
+}
+
+/// Asks which of two readings digits kept by an earlier version of the app
+/// have. The app does not guess: one is not the other.
+struct AmbiguousDataChoice: View {
+    let both: ValueReader.AmbiguousData
+    let onChoose: (String) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: TWSpacing.xs) {
+            Label {
+                Text("These digits can be a number or CBOR. Choose which was meant.", bundle: #bundle)
+            } icon: {
+                Image(systemName: "exclamationmark.triangle")
+            }
+            .labelStyle(.status(TWColor.warning))
+            .font(.caption)
+            Button {
+                onChoose(both.asNumber)
+            } label: {
+                Text("The number \(both.number)", bundle: #bundle).contentShape(.rect)
+            }
+            .buttonStyle(.bordered)
+            .accessibilityIdentifier("dataAsNumber")
+            Button {
+                onChoose(both.asCBOR)
+            } label: {
+                Text("CBOR for \(both.meaning)", bundle: #bundle).contentShape(.rect)
+            }
+            .buttonStyle(.bordered)
+            .accessibilityIdentifier("dataAsCBOR")
+        }
+    }
+}
+
+/// Says that the build form holds a signing key, with a way to take it out.
+struct SigningKeyWarning: View {
+    let onRemove: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: TWSpacing.s) {
+            Label {
+                Text("The build form holds a signing key. Anyone who gets this document can use it, and the document is not saved while it is there. If you shared the document, move what the key controls to a new one.", bundle: #bundle)
+            } icon: {
+                Image(systemName: "key.slash")
+            }
+            .labelStyle(.status(TWColor.failure))
+            Button(action: onRemove) {
+                Text("Remove Signing Keys", bundle: #bundle).contentShape(.rect)
+            }
+            .buttonStyle(.bordered)
+            .accessibilityIdentifier("removeSigningKeys")
         }
     }
 }

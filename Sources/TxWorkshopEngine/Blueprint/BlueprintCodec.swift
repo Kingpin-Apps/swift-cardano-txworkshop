@@ -17,7 +17,7 @@ extension Blueprint {
 
     /// `value` as CBOR hex: what the build recipe stores.
     public func cborHex(_ value: BlueprintValue, as schema: BlueprintSchema, path: String) throws -> String {
-        try encode(value, as: schema, path: path).toCBORData().hex
+        ValueReader.stored(cborHex: try encode(value, as: schema, path: path).toCBORData().hex)
     }
 
     /// Every field of `value` that does not fit `schema`.
@@ -36,7 +36,7 @@ extension Blueprint {
         }
         switch resolved.kind {
         case .reference, .unsupported, .anyData:
-            return .data(try data.toCBORData().hex)
+            return .data(ValueReader.stored(cborHex: try data.toCBORData().hex))
         case .integer:
             guard case .bigInt(let integer) = data else { throw mismatch("A whole number") }
             return .integer(String(integer.value))
@@ -120,7 +120,7 @@ extension Blueprint {
             let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !trimmed.isEmpty else { return problem("Enter Plutus data: CBOR hex, JSON or a number.") }
             do {
-                let hex = try ValueReader.plutusData(trimmed).value
+                let hex = try ValueReader.storedPlutusData(trimmed).value
                 return try PlutusData.fromCBOR(data: try TxDocumentCodec.bytes(fromHex: hex))
             } catch {
                 return problem(String(describing: error))

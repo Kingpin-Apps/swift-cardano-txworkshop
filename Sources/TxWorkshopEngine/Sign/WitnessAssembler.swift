@@ -9,18 +9,37 @@ import TxWorkshopCore
 /// its bytes (and so its script data hash). Only the vkey witnesses entry is
 /// rewritten.
 public enum WitnessAssembler {
-    /// `bytes` with `witnesses` added to any it already has, one per key.
+    /// `bytes` with `witnesses` added to any it already has, one per key. A
+    /// witness already there stays, unless it does not verify and the new one
+    /// for its key does.
     public static func merge(_ bytes: Data, adding witnesses: [VerificationKeyWitness]) throws -> Data {
-        try rewrite(bytes) { existing in
+        let id = try TransactionValidation.decode(bytes).id
+        return try rewrite(bytes) { existing in
             // The witnesses already there, then the new ones for keys not yet
             // signed.
             var all = existing
-            var keys = Set(all.map { $0.vkey.payload })
-            for witness in witnesses where keys.insert(witness.vkey.payload).inserted {
-                all.append(witness)
+            for witness in witnesses {
+                // An extended key's chain code is not part of the key.
+                let key = witness.vkey.payload.prefix(32)
+                guard let index = all.firstIndex(where: { $0.vkey.payload.prefix(32) == key }) else {
+                    all.append(witness)
+                    continue
+                }
+                if !verifies(all[index], id: id), verifies(witness, id: id) { all[index] = witness }
             }
             return all
         }
+    }
+
+    /// The witnesses among `witnesses` that sign `bytes`' transaction id;
+    /// throws ``WitnessError/doesNotVerify(_:)`` when one does not, so a
+    /// device's answer to another request is never merged.
+    public static func verified(_ witnesses: [VerificationKeyWitness], for bytes: Data) throws -> [VerificationKeyWitness] {
+        let id = try TransactionValidation.decode(bytes).id
+        for witness in witnesses where !verifies(witness, id: id) {
+            throw WitnessError.doesNotVerify(try keyHash(witness))
+        }
+        return witnesses
     }
 
     /// `bytes` without the witnesses of the keys hashing to `keyHashes` (hex).
@@ -128,9 +147,18 @@ public enum WitnessAssembler {
         return try Hash().blake2b(data: Data(key), digestSize: 28, encoder: RawEncoder.self).hex
     }
 
+    /// The id of the transaction `bytes` holds, hex.
+    public static func transactionID(_ bytes: Data) -> String? {
+        try? TransactionValidation.decode(bytes).id?.payload.hex
+    }
+
     /// Whether `witness` is a valid signature of `bytes`' transaction id.
     public static func verifies(_ witness: VerificationKeyWitness, for bytes: Data) -> Bool {
-        guard let id = try? TransactionValidation.decode(bytes).id?.payload else { return false }
+        verifies(witness, id: try? TransactionValidation.decode(bytes).id)
+    }
+
+    static func verifies(_ witness: VerificationKeyWitness, id: TransactionId?) -> Bool {
+        guard let id = id?.payload else { return false }
         let key = BIP32ED25519PublicKey(publicKey: Data(witness.vkey.payload.prefix(32)), chainCode: Data())
         return (try? key.verify(signature: witness.signature, message: id)) != nil
     }
@@ -139,11 +167,14 @@ public enum WitnessAssembler {
 public enum WitnessError: Error, Sendable, Equatable, CustomStringConvertible {
     case notATransaction
     case unreadable
+    /// The key hash of a witness that does not sign this transaction.
+    case doesNotVerify(String)
 
     public var description: String {
         switch self {
         case .notATransaction: "The document's transaction is not a complete transaction."
         case .unreadable: "That is not a witness: paste a witness set or a witness in CBOR hex, or a cardano-cli witness file."
+        case .doesNotVerify(let keyHash): "The signature by \(keyHash) is not a signature of this transaction. Nothing was added."
         }
     }
 }
