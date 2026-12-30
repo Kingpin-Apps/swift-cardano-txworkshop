@@ -56,7 +56,12 @@ generate their code with the OpenAPI build plugin. In Xcode, trust the plugin on
 Chain data comes from Blockfrost, Koios, Ogmios (optionally with Kupo), Yaci DevKit, or nothing
 at all (offline). The Developer ID build adds a local node and cardano-cli. API keys are kept in
 the Keychain, never in documents or settings, and on the device only unless Sync with iCloud is
-on, when they go in iCloud Keychain. Signing keys never leave the device.
+on, when they go in iCloud Keychain. Signing keys never leave the
+device, and a document is not saved while its build form holds a key file or a bech32 signing key;
+a signing key given as bare hex looks like any hash and is not recognised.
+
+Chain data in a document is only what the document says. Before signing, the app looks the inputs
+up again through your provider and says so when it can't.
 
 ## License
 
