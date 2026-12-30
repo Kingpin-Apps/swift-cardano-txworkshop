@@ -189,18 +189,33 @@ public struct ValidationRecord: Codable, Sendable, Equatable, Identifiable {
     public var ranAt: Date
     public var errorCount: Int
     public var warningCount: Int
+    /// `nil` in records written before it was kept, which may have called a
+    /// transaction with missing chain data valid.
+    public var verdict: ValidationVerdict?
     /// The full report, JSON.
     public var report: Data?
 
-    public init(id: UUID = UUID(), ranAt: Date, errorCount: Int, warningCount: Int, report: Data? = nil) {
+    public init(id: UUID = UUID(), ranAt: Date, errorCount: Int, warningCount: Int, verdict: ValidationVerdict? = nil, report: Data? = nil) {
         self.id = id
         self.ranAt = ranAt
         self.errorCount = errorCount
         self.warningCount = warningCount
+        self.verdict = verdict
         self.report = report
     }
 
-    public var passed: Bool { errorCount == 0 }
+    /// Whether everything was checked and no error was found.
+    public var passed: Bool { verdict == .valid && errorCount == 0 }
+}
+
+/// What a validation run says of a transaction.
+public enum ValidationVerdict: String, Codable, Sendable {
+    /// Everything was checked, and no error was found.
+    case valid
+    /// No error was found, but chain data was missing or a check stopped at a
+    /// limit: the ledger may still refuse it.
+    case notFullyChecked
+    case notValid
 }
 
 /// A submission of the document's transaction to a network.

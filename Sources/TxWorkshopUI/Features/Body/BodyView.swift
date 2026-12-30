@@ -62,7 +62,7 @@ struct BodyView: View {
                     if !view.proposals.isEmpty {
                         Section {
                             ForEach(view.proposals, id: \.index) { proposal in
-                                ProposalRow(proposal: proposal)
+                                ProposalRow(proposal: proposal, detail: inspection.proposals.first { $0.index == proposal.index })
                             }
                         } header: {
                             Text("Proposals", bundle: #bundle)

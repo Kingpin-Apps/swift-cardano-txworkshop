@@ -479,26 +479,6 @@ public enum ValueReader {
         return ReadValue(value: bytes.hex, form: "Blake2b-256 hash")
     }
 
-    /// The Blake2b-256 hash of the document at `url`, as an anchor hash.
-    /// `ipfs://` URLs are fetched through `gateway`.
-    public static func anchorHash(downloading url: String, gateway: URL = URL(string: "https://ipfs.io/")!) async throws -> ReadValue {
-        let trimmed = url.trimmingCharacters(in: .whitespacesAndNewlines)
-        let fetchURL: URL?
-        if trimmed.hasPrefix("ipfs://") {
-            fetchURL = URL(string: "ipfs/" + trimmed.dropFirst("ipfs://".count), relativeTo: gateway)?.absoluteURL
-        } else {
-            fetchURL = URL(string: trimmed)
-        }
-        guard let fetchURL, fetchURL.scheme == "https" || fetchURL.scheme == "http" else {
-            throw ValueReadError("Enter an http(s) or ipfs:// anchor URL first.")
-        }
-        let (data, response) = try await URLSession.shared.data(from: fetchURL)
-        guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
-            throw ValueReadError("The anchor URL did not answer with its document.")
-        }
-        return ReadValue(value: blake2b(data, size: 32).hex, form: "Blake2b-256 of the document at the URL (\(data.count) bytes)")
-    }
-
     // MARK: Assets and scripts
 
     static func policyID(_ text: String) throws -> ReadValue {

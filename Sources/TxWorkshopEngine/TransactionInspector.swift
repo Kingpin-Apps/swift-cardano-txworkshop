@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import SwiftCardanoCore
 import SwiftCardanoTxValidator
@@ -42,7 +43,9 @@ public struct TransactionInspector: Sendable {
         let (transaction, summary) = try decode(bytes)
         let builder = InspectionBuilder(transaction: transaction, view: summary.view, network: network, chainContext: chainContext)
         // Its data trees recurse as deep as the datums nest.
-        return await DeepStack.run { builder.build(summary: summary) }
+        var inspection = await DeepStack.run { builder.build(summary: summary) }
+        inspection.digest = Data(SHA256.hash(data: bytes)).hex
+        return inspection
     }
 
     /// The summary of `bytes`. Decoding a large transaction takes a while, so

@@ -274,15 +274,9 @@ public enum TxDocumentCodec {
         var digits = text.filter { !$0.isWhitespace }
         if digits.hasPrefix("0x") || digits.hasPrefix("0X") { digits.removeFirst(2) }
         guard !digits.isEmpty, digits.count.isMultiple(of: 2) else { throw TxDocumentError.notHex }
-        var bytes = Data(capacity: digits.count / 2)
-        var index = digits.startIndex
-        while index < digits.endIndex {
-            let next = digits.index(index, offsetBy: 2)
-            guard let byte = UInt8(digits[index..<next], radix: 16) else { throw TxDocumentError.notHex }
-            bytes.append(byte)
-            index = next
-        }
-        return bytes
+        let nibbles = digits.compactMap { $0.isASCII ? $0.hexDigitValue : nil }
+        guard nibbles.count == digits.count else { throw TxDocumentError.notHex }
+        return Data(stride(from: 0, to: nibbles.count, by: 2).map { UInt8(nibbles[$0] << 4 | nibbles[$0 + 1]) })
     }
 
     public static func hex(_ data: Data) -> String {

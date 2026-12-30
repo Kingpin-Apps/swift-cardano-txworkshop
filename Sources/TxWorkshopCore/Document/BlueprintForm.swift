@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 
 /// A CIP-57 blueprint (`plutus.json`) kept in a document or the app's
@@ -12,8 +13,23 @@ public struct StoredBlueprint: Codable, Sendable, Equatable, Identifiable {
         self.json = json
     }
 
-    /// A 64-bit FNV-1a hash of the text, in hex.
+    private enum CodingKeys: String, CodingKey {
+        case id, json
+    }
+
+    /// The id a file states is not read: it could name another blueprint.
+    public init(from decoder: Decoder) throws {
+        self.init(json: try decoder.container(keyedBy: CodingKeys.self).decode(String.self, forKey: .json))
+    }
+
+    /// The SHA-256 of the text, in hex.
     static func id(of json: String) -> String {
+        SHA256.hash(data: Data(json.utf8)).map { String(format: "%02x", $0) }.joined()
+    }
+
+    /// The id documents and libraries saved before used: a 64-bit FNV-1a hash
+    /// of the text, in hex.
+    static func formerID(of json: String) -> String {
         var hash: UInt64 = 0xcbf2_9ce4_8422_2325
         for byte in json.utf8 {
             hash ^= UInt64(byte)

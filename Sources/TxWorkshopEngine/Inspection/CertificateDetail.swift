@@ -21,7 +21,7 @@ public struct CertificateDetail: Sendable, Equatable, Identifiable {
         case text
         /// Hex or bech32, shown in the bytes font.
         case identifier
-        case lovelace(Int64)
+        case lovelace(UInt64)
         case pool
         case stakeAddress
         case drep
@@ -35,7 +35,7 @@ extension CertificateDetail {
     static func of(_ certificate: Certificate, index: Int, network: CardanoNetwork?) -> CertificateDetail {
         var fields: [Field] = []
         func add(_ label: String, _ value: String, _ kind: Kind = .identifier) {
-            fields.append(Field(id: fields.count, label: label, value: value, kind: kind))
+            fields.append(Field(id: fields.count, label: label, value: DisplayText.visible(value), kind: kind))
         }
         func stake(_ credential: CredentialType, _ label: String = "Stake credential") {
             if let network, let address = try? Address(paymentPart: nil, stakingPart: stakingPart(credential), network: network == .mainnet ? .mainnet : .testnet),
@@ -54,7 +54,7 @@ extension CertificateDetail {
             default: add("DRep", (try? drep.toBech32()) ?? "\(drep.credential)", .drep)
             }
         }
-        func coin(_ label: String, _ coin: Coin) { add(label, TWFormat.ada(Int64(coin)), .lovelace(Int64(coin))) }
+        func coin(_ label: String, _ coin: Coin) { add(label, TWFormat.ada(coin), .lovelace(coin)) }
         func anchor(_ anchor: Anchor?) {
             guard let anchor else { return }
             add("Anchor URL", anchor.anchorUrl.absoluteString, .url)

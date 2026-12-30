@@ -14,15 +14,26 @@ struct AssetNames {
         var decimals: Int?
     }
 
-    init(metadata: [UInt64: TransactionMetadatum], registry: [TokenInfo]) {
+    /// More decimal places than a quantity of at most 20 digits can need, and
+    /// all that `Decimal` holds.
+    static let maxDecimals = 38
+
+    /// `minted` holds the subjects (policy id and asset name, in hex) this
+    /// transaction mints.
+    init(metadata: [UInt64: TransactionMetadatum], registry: [TokenInfo], minted: Set<String>) {
         for token in registry {
             guard let name = token.name ?? token.ticker else { continue }
-            names[token.subject] = AssetName(name: name, source: .registry, ticker: token.ticker, decimals: token.decimals)
+            names[token.subject] = AssetName(
+                name: DisplayText.visible(name), source: .registry, ticker: token.ticker.map { DisplayText.visible($0) },
+                decimals: token.decimals.flatMap { (0...Self.maxDecimals).contains($0) ? $0 : nil }
+            )
         }
-        // CIP-25 wins: it is what this transaction says about its own assets.
+        // CIP-25 metadata speaks for the assets minted with it. Anyone can
+        // write it about any other asset, so it names no more than those, and
+        // never one the registry knows.
         if let nft = metadata[721] {
-            for (subject, name) in Self.cip25Names(nft) {
-                names[subject] = AssetName(name: name, source: .cip25)
+            for (subject, name) in Self.cip25Names(nft) where minted.contains(subject) && names[subject] == nil {
+                names[subject] = AssetName(name: DisplayText.visible(name), source: .cip25)
             }
         }
     }

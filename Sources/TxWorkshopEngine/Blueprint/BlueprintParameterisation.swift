@@ -109,7 +109,8 @@ extension Blueprint {
     }
 
     /// The UPLC type a schema's values take as constants.
-    private func type(of schema: BlueprintSchema) throws -> UPLCType {
+    private func type(of schema: BlueprintSchema, budget: BlueprintBudget = BlueprintBudget(), depth: Int = 0) throws -> UPLCType {
+        try budget.take(depth: depth)
         guard case .builtin(let builtin) = try resolve(schema).kind else { return .data }
         switch builtin {
         case .integer: return .integer
@@ -117,8 +118,8 @@ extension Blueprint {
         case .string: return .string
         case .unit: return .unit
         case .boolean: return .bool
-        case .pair(let left, let right): return .pair(try type(of: left), try type(of: right))
-        case .list(let items): return .list(try type(of: items))
+        case .pair(let left, let right): return .pair(try type(of: left, budget: budget, depth: depth + 1), try type(of: right, budget: budget, depth: depth + 1))
+        case .list(let items): return .list(try type(of: items, budget: budget, depth: depth + 1))
         }
     }
 }

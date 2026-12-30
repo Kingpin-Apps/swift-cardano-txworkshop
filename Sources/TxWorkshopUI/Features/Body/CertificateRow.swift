@@ -40,7 +40,7 @@ struct CertificateRow: View {
     }
 }
 
-/// One field of a certificate: its name above its value, which links to the
+/// One field of a certificate or proposal: its name above its value, which links to the
 /// explorer when it names something there.
 private struct CertificateFieldLine: View {
     let field: CertificateDetail.Field
@@ -65,7 +65,7 @@ private struct CertificateFieldLine: View {
             case .drep:
                 IdentifierLine(text: field.value, item: ExplorerItem.drep(field.value))
             case .url:
-                if let url = URL(string: field.value), url.scheme?.hasPrefix("http") == true {
+                if let url = URL(string: field.value), ["https", "http"].contains(url.scheme?.lowercased()) {
                     Link(destination: url) {
                         Text(verbatim: field.value).font(TWFont.bytesSmall).multilineTextAlignment(.leading)
                     }
@@ -99,8 +99,13 @@ struct VoteRow: View {
     }
 }
 
+/// A proposal: what its action does if enacted, field by field, and what it
+/// costs to make.
 struct ProposalRow: View {
     let proposal: ProposalView
+    /// Its fields, read from the transaction.
+    var detail: ProposalDetail?
+    @Environment(\.documentNetwork) private var network
 
     var body: some View {
         VStack(alignment: .leading, spacing: TWSpacing.xs) {
@@ -109,7 +114,13 @@ struct ProposalRow: View {
                 Spacer()
                 Text(verbatim: TWFormat.ada(proposal.deposit)).font(TWFont.figure)
             }
-            IdentifierLine(text: proposal.returnAddress, item: ExplorerItem.account(proposal.returnAddress))
+            if let detail {
+                ForEach(detail.fields) { field in
+                    CertificateFieldLine(field: field, network: network)
+                }
+            } else {
+                IdentifierLine(text: proposal.returnAddress, item: ExplorerItem.account(proposal.returnAddress))
+            }
             AnchorLine(url: proposal.anchorURL, hash: proposal.anchorHash)
         }
         .accessibilityElement(children: .contain)

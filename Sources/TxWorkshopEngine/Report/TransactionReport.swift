@@ -63,11 +63,10 @@ public struct TransactionReport: Sendable {
         return lines.joined(separator: "\n") + "\n"
     }
 
-    /// Table cell text: pipes escaped, line breaks flattened.
+    /// Table cell text: on one line, and with nothing in it that would end the
+    /// cell or format the report.
     static func cell(_ text: String) -> String {
-        let flat = text.replacingOccurrences(of: "\r\n", with: " ").replacingOccurrences(of: "\n", with: " ")
-        let escaped = flat.replacingOccurrences(of: "|", with: "\\|")
-        return escaped.isEmpty ? "—" : escaped
+        text.isEmpty ? "—" : MarkdownText.inline(text)
     }
 
     // MARK: JSON

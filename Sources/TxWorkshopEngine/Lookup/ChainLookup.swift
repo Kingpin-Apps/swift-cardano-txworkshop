@@ -48,7 +48,7 @@ public struct ChainLookup: Sendable {
     public struct RetirementWindow: Sendable, Equatable {
         public let currentEpoch: UInt64
         /// The next epoch, the earliest a pool may retire at.
-        public var earliest: UInt64 { currentEpoch + 1 }
+        public var earliest: UInt64 { currentEpoch == .max ? .max : currentEpoch + 1 }
         /// The furthest ahead the protocol parameters allow, when known.
         public let latest: UInt64?
     }
@@ -107,7 +107,7 @@ public struct ChainLookup: Sendable {
 
     static func window(epoch: UInt64, parameters: ProtocolParameters?) -> RetirementWindow {
         let limit = parameters.map { UInt64(max($0.poolRetireMaxEpoch, 0)) }
-        return RetirementWindow(currentEpoch: epoch, latest: limit.map { epoch + $0 })
+        return RetirementWindow(currentEpoch: epoch, latest: limit.map { $0 > .max - epoch ? .max : epoch + $0 })
     }
 
     // MARK: Stake addresses

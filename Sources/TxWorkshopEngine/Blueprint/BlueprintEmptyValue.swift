@@ -4,26 +4,28 @@ import TxWorkshopCore
 extension Blueprint {
     /// A starting value for `schema`: empty text, empty lists, and the first
     /// constructor of a sum type (`None` for an `Option`). A type that refers
-    /// to itself starts on a constructor that ends the recursion.
+    /// to itself starts on a constructor that ends the recursion; one
+    /// with none is left to be entered as data.
     public func emptyValue(for schema: BlueprintSchema) -> BlueprintValue {
-        emptyValue(for: schema, depth: 0)
+        (try? DeepStack.runNow { try emptyValue(for: schema, budget: BlueprintBudget(steps: 10_000), depth: 0) }) ?? .data("")
     }
 
-    private func emptyValue(for schema: BlueprintSchema, depth: Int) -> BlueprintValue {
+    private func emptyValue(for schema: BlueprintSchema, budget: BlueprintBudget, depth: Int) throws -> BlueprintValue {
+        try budget.take(depth: depth)
         guard let resolved = try? resolve(schema) else { return .data("") }
         switch resolved.kind {
         case .reference, .anyData, .unsupported: return .data("")
         case .integer: return .integer("")
         case .bytes: return .bytes("")
         case .list: return .list([])
-        case .tuple(let items): return .list(items.map { emptyValue(for: $0, depth: depth + 1) })
+        case .tuple(let items): return .list(try items.map { try emptyValue(for: $0, budget: budget, depth: depth + 1) })
         case .map: return .map([])
         case .constructor(let index, let fields):
-            return .constructor(index: index, fields: fields.map { emptyValue(for: $0, depth: depth + 1) })
+            return .constructor(index: index, fields: try fields.map { try emptyValue(for: $0, budget: budget, depth: depth + 1) })
         case .anyOf(let variants):
             let resolvedVariants = variants.compactMap { try? resolve($0) }
             guard let chosen = preferredVariant(resolvedVariants, typeName: typeName(schema), depth: depth) else { return .data("") }
-            return emptyValue(for: chosen, depth: depth + 1)
+            return try emptyValue(for: chosen, budget: budget, depth: depth + 1)
         case .builtin(let builtin):
             switch builtin {
             case .unit: return .unit
@@ -31,7 +33,7 @@ extension Blueprint {
             case .integer: return .integer("")
             case .bytes: return .bytes("")
             case .string: return .text("")
-            case .pair(let left, let right): return .pair(emptyValue(for: left, depth: depth + 1), emptyValue(for: right, depth: depth + 1))
+            case .pair(let left, let right): return .pair(try emptyValue(for: left, budget: budget, depth: depth + 1), try emptyValue(for: right, budget: budget, depth: depth + 1))
             case .list: return .list([])
             }
         }

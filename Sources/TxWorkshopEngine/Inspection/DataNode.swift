@@ -1,5 +1,6 @@
 import Foundation
 import SwiftCardanoCore
+import TxWorkshopCore
 
 /// A node of Plutus data or transaction metadata, flattened for display as a
 /// tree.
@@ -161,13 +162,13 @@ extension DataNode {
         case .bytes(let data):
             return bytesNode(data, label: label, path: path)
         case .text(let text):
-            return DataNode(id: path, label: label, kind: .text, value: text, text: nil, children: nil)
+            return DataNode(id: path, label: label, kind: .text, value: DisplayText.visible(text), text: nil, children: nil)
         }
     }
 
     private static func metadatumKey(_ key: TransactionMetadatum) -> String {
         switch key {
-        case .text(let text): text
+        case .text(let text): DisplayText.visible(text)
         case .int(let integer): String(integer)
         case .bigInt(let integer): integer.description
         case .bytes(let data): "#\(hex(data))"
@@ -179,11 +180,10 @@ extension DataNode {
         DataNode(id: path, label: label, kind: .bytes, value: hex(data), text: printableText(data), children: nil)
     }
 
-    /// `data` as text, when it is valid UTF-8 made of printable characters.
+    /// `data` as text, when it is valid UTF-8 without hidden characters.
     static func printableText(_ data: Data) -> String? {
         guard !data.isEmpty, let text = String(data: data, encoding: .utf8) else { return nil }
-        let printable = text.unicodeScalars.allSatisfy { !CharacterSet.controlCharacters.contains($0) }
-        return printable ? text : nil
+        return DisplayText.visible(text) == text ? text : nil
     }
 
     static func hex(_ data: Data) -> String {

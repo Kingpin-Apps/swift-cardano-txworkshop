@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import TxWorkshopCore
 import TxWorkshopEngine
 
 /// What one document window shares between its sections: which section is
@@ -17,19 +18,31 @@ final class WorkshopSession {
     /// A field path the CBOR explorer should select next, as validation
     /// writes it.
     var cborFieldFocus: String?
-    private(set) var validation: ValidationOutcome?
-    /// The bytes ``validation`` judged; its findings are shown only while the
-    /// document still holds them.
-    private(set) var validatedTransaction: Data?
+    /// What a validation judged. Its verdict holds only while the document
+    /// still has the same transaction, chain data and network.
+    struct ValidationSubject: Equatable {
+        var transaction: Data?
+        var chainContext: ChainContextSnapshot?
+        var network: CardanoNetwork?
 
-    func record(_ outcome: ValidationOutcome, for transaction: Data) {
-        validation = outcome
-        validatedTransaction = transaction
+        init(_ content: TxDocumentContent) {
+            transaction = content.transaction
+            chainContext = content.chainContext
+            network = content.network
+        }
     }
 
-    /// The latest validation, if it judged `transaction`.
-    func validation(for transaction: Data?) -> ValidationOutcome? {
-        transaction != nil && transaction == validatedTransaction ? validation : nil
+    private var validation: ValidationOutcome?
+    private var validated: ValidationSubject?
+
+    func record(_ outcome: ValidationOutcome, for subject: ValidationSubject) {
+        validation = outcome
+        validated = subject
+    }
+
+    /// The latest validation, if it judged `content` as it is now.
+    func validation(for content: TxDocumentContent) -> ValidationOutcome? {
+        content.transaction != nil && ValidationSubject(content) == validated ? validation : nil
     }
 
     /// Opens the CBOR explorer at the item a validation finding is about.

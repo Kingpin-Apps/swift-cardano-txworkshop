@@ -55,9 +55,23 @@ public final class BlueprintLibrary {
         let dated = files.filter { $0.pathExtension == "json" }.compactMap { url -> (Date, StoredBlueprint)? in
             guard let text = try? String(contentsOf: url, encoding: .utf8) else { return nil }
             let date = (try? url.resourceValues(forKeys: [.creationDateKey]).creationDate) ?? .distantPast
-            return (date, StoredBlueprint(json: text))
+            let blueprint = StoredBlueprint(json: text)
+            rename(url, named: StoredBlueprint.formerID(of: text), to: file(blueprint.id, in: folder))
+            return (date, blueprint)
         }
-        blueprints = dated.sorted { $0.0 < $1.0 }.map(\.1)
+        var seen = Set<String>()
+        blueprints = dated.sorted { $0.0 < $1.0 }.map(\.1).filter { seen.insert($0.id).inserted }
+    }
+
+    /// Gives a file kept under its blueprint's former id the name it has now,
+    /// so that removing the blueprint finds it.
+    private func rename(_ url: URL, named former: String, to current: URL) {
+        guard url.deletingPathExtension().lastPathComponent == former else { return }
+        if FileManager.default.fileExists(atPath: current.path) {
+            try? FileManager.default.removeItem(at: url)
+        } else {
+            try? FileManager.default.moveItem(at: url, to: current)
+        }
     }
 
     private func file(_ id: String, in folder: URL) -> URL {

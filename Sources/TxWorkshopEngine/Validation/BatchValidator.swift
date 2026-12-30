@@ -50,16 +50,23 @@ public struct BatchValidator: Sendable {
         var lines = [
             "# Batch validation", "",
             "Network: \(network.id). Judged \(mode == .now ? "as if submitted now" : "as written").", "",
-            "| File | Transaction | Result | Errors | Warnings |", "| --- | --- | --- | --- | --- |",
+            "| File | Transaction | Result | Errors | Warnings | Not checked |", "| --- | --- | --- | --- | --- | --- |",
         ]
         for item in items {
-            let result = item.outcome.map { $0.isValid ? "valid" : "not valid" } ?? "not run: \(item.problem ?? "")"
-            lines.append("| \(item.file) | \(item.transactionID.map { "`\($0)`" } ?? "—") | \(result) | \(item.outcome?.errors.count ?? 0) | \(item.outcome?.warnings.count ?? 0) |")
+            let result = switch item.outcome?.verdict {
+            case .valid?: "valid"
+            case .notFullyChecked?: "not fully checked"
+            case .notValid?: "not valid"
+            case nil: "not run: \(MarkdownText.inline(item.problem ?? ""))"
+            }
+            lines.append("| \(MarkdownText.inline(item.file)) | \(item.transactionID.map { "`\($0)`" } ?? "—") | \(result) | \(item.outcome?.errors.count ?? 0) | \(item.outcome?.warnings.count ?? 0) | \(item.outcome?.unchecked.count ?? 0) |")
         }
         for item in items {
-            guard let outcome = item.outcome, !outcome.errors.isEmpty else { continue }
-            lines += ["", "## \(item.file)", ""]
-            lines += outcome.errors.map { "- `\($0.kind)` at `\($0.fieldPath)`: \($0.message)" }
+            guard let outcome = item.outcome, !outcome.isValid else { continue }
+            lines += ["", "## \(MarkdownText.inline(item.file))", ""]
+            lines += (outcome.errors + outcome.unchecked).map {
+                "- \($0.isUnchecked ? "Not checked: " : "")\(MarkdownText.code($0.kind)) at \(MarkdownText.code($0.fieldPath)): \(MarkdownText.inline($0.message))"
+            }
         }
         return lines.joined(separator: "\n") + "\n"
     }

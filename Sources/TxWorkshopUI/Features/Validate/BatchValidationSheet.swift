@@ -37,15 +37,16 @@ struct BatchValidationSheet: View {
                 Section {
                     ForEach(items) { item in
                         HStack {
-                            Image(systemName: item.outcome.map { $0.isValid ? "checkmark.circle" : "xmark.circle" } ?? "questionmark.circle")
-                                .foregroundStyle(item.outcome.map { $0.isValid ? TWColor.success : TWColor.failure } ?? TWColor.warning)
-                                .accessibilityLabel(item.outcome.map { $0.isValid ? Text("Valid", bundle: #bundle) : Text("Not valid", bundle: #bundle) } ?? Text("Not checked", bundle: #bundle))
+                            Image(systemName: Self.symbol(item.outcome?.verdict))
+                                .foregroundStyle(item.outcome?.verdict.color ?? TWColor.warning)
+                                .accessibilityLabel(item.outcome?.verdict.title ?? Text("Not checked", bundle: #bundle))
                             VStack(alignment: .leading) {
                                 Text(verbatim: item.file)
                                 if let problem = item.problem {
                                     Text(verbatim: problem).font(.caption).foregroundStyle(TWColor.secondaryText)
                                 } else if let outcome = item.outcome {
-                                    Text("\(outcome.errors.count) errors, \(outcome.warnings.count) warnings", bundle: #bundle)
+                                    outcome.verdict.title.font(.caption)
+                                    Text("\(outcome.errors.count) errors, \(outcome.warnings.count) warnings, \(outcome.unchecked.count) not checked", bundle: #bundle)
                                         .font(.caption).foregroundStyle(TWColor.secondaryText)
                                 }
                             }
@@ -76,6 +77,15 @@ struct BatchValidationSheet: View {
         #if os(macOS)
         .frame(minWidth: 520, idealWidth: 620, minHeight: 420, idealHeight: 560)
         #endif
+    }
+
+    private static func symbol(_ verdict: ValidationVerdict?) -> String {
+        switch verdict {
+        case .valid?: "checkmark.circle"
+        case .notFullyChecked?: "exclamationmark.triangle"
+        case .notValid?: "xmark.circle"
+        case nil: "questionmark.circle"
+        }
     }
 
     private func run() async {

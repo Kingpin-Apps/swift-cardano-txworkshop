@@ -13,7 +13,7 @@ struct DiffSections: View {
                 case .identical:
                     Text("The transactions are identical.", bundle: #bundle)
                 case .sameBody:
-                    Text("Same body and id. Only the witnesses differ, as between an unsigned transaction and its signed copy.", bundle: #bundle)
+                    Text("Same body and id. Only what is outside the body differs, as between an unsigned transaction and its signed copy.", bundle: #bundle)
                 case .different:
                     Text(AttributedString(localized: "Different transactions, with ^[\(diff.changes.count) change](inflect: true).", bundle: #bundle))
                 }
