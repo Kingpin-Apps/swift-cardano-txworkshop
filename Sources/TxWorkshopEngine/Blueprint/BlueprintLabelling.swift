@@ -108,6 +108,13 @@ extension TransactionInspection {
 struct BlueprintLabeller {
     let blueprints: [StoredBlueprint]
     var applied: [String: BlueprintParameters] = [:]
+    /// What labelling everything in one transaction may take together.
+    private let total = BlueprintBudget(steps: 20 * BlueprintBudget.maxSteps)
+
+    init(blueprints: [StoredBlueprint], applied: [String: BlueprintParameters] = [:]) {
+        self.blueprints = blueprints
+        self.applied = applied
+    }
 
     func datum(_ cborHex: String, scriptHash: String?) -> DataNode? {
         tree(cborHex, scriptHash: scriptHash, role: .datum, purpose: "spend")
@@ -118,14 +125,20 @@ struct BlueprintLabeller {
     }
 
     private func tree(_ cborHex: String, scriptHash: String?, role: BlueprintRole, purpose: String?) -> DataNode? {
+        (try? DeepStack.runNow { labelled(cborHex, scriptHash: scriptHash, role: role, purpose: purpose) }) ?? nil
+    }
+
+    private func labelled(_ cborHex: String, scriptHash: String?, role: BlueprintRole, purpose: String?) -> DataNode? {
         guard let scriptHash, let bytes = try? TxDocumentCodec.bytes(fromHex: cborHex),
             let data = try? PlutusData.fromCBOR(data: bytes)
         else { return nil }
         for choice in BlueprintCatalog.choices(blueprints, scriptHash: scriptHash, role: role, purpose: purpose, applied: applied) {
-            guard let argument = role.argument(of: choice.validator),
-                (try? choice.blueprint.decode(data, as: argument.schema, path: role.path)) != nil
+            guard let argument = role.argument(of: choice.validator), (try? total.take(depth: 0)) != nil else { continue }
+            let budget = BlueprintBudget(steps: min(BlueprintBudget.maxSteps, total.left))
+            defer { try? total.take(budget.spent, depth: 0) }
+            guard (try? choice.blueprint.decode(data, as: argument.schema, path: role.path, budget: budget, depth: 0)) != nil,
+                var tree = try? choice.blueprint.dataNode(data, as: argument.schema, label: "", path: "$", budget: budget, depth: 0)
             else { continue }
-            var tree = choice.blueprint.dataNode(data, as: argument.schema)
             tree.validator = choice.validator.title
             if tree.typeName == nil { tree.typeName = choice.blueprint.typeName(argument.schema) }
             return tree
@@ -136,8 +149,17 @@ struct BlueprintLabeller {
 
 extension Blueprint {
     /// `data` as a tree labelled by `schema`: fields by name, constructors by
-    /// title. Parts that do not fit fall back to the plain tree.
+    /// title. Parts that do not fit fall back to the plain tree, as does all of
+    /// it when the type is too complex to follow.
     public func dataNode(_ data: PlutusData, as schema: BlueprintSchema, label: String = "", path: String = "$") -> DataNode {
+        (try? DeepStack.runNow { try dataNode(data, as: schema, label: label, path: path, budget: BlueprintBudget(), depth: 0) })
+            ?? DataNode.plutus(data, label: label, path: path)
+    }
+
+    fileprivate func dataNode(
+        _ data: PlutusData, as schema: BlueprintSchema, label: String, path: String, budget: BlueprintBudget, depth: Int
+    ) throws -> DataNode {
+        try budget.take(depth: depth)
         let plain = DataNode.plutus(data, label: label, path: path)
         // At the depth the plain tree stops, the labelled one stops too.
         guard DataNode.depth(of: path) < DataNode.maxDepth, let resolved = try? resolve(schema) else { return plain }
@@ -159,46 +181,54 @@ extension Blueprint {
             return typed(plain, type)
         case .list(let items, _):
             guard let elements = Self.elements(data) else { return plain }
-            return node(kind: .list, children: elements.enumerated().map {
-                dataNode($1, as: items, label: "\($0)", path: "\(path).\($0)")
+            return node(kind: .list, children: try elements.enumerated().map {
+                try dataNode($1, as: items, label: "\($0)", path: "\(path).\($0)", budget: budget, depth: depth + 1)
             }, name: type)
         case .tuple(let items):
             guard let elements = Self.elements(data), elements.count == items.count else { return plain }
-            return node(kind: .list, children: zip(items, elements).enumerated().map { index, pair in
-                dataNode(pair.1, as: pair.0, label: "\(index)", path: "\(path).\(index)")
+            return node(kind: .list, children: try zip(items, elements).enumerated().map { index, pair in
+                try dataNode(pair.1, as: pair.0, label: "\(index)", path: "\(path).\(index)", budget: budget, depth: depth + 1)
             }, name: type)
         case .map(_, let values, _):
             guard let pairs = data.mapEntries, let keyed = plain.children, keyed.count == pairs.count else { return plain }
-            return node(kind: .map, children: zip(pairs, keyed).enumerated().map { index, pair in
-                dataNode(pair.0.value, as: values, label: pair.1.label, path: "\(path).\(index)")
+            return node(kind: .map, children: try zip(pairs, keyed).enumerated().map { index, pair in
+                try dataNode(pair.0.value, as: values, label: pair.1.label, path: "\(path).\(index)", budget: budget, depth: depth + 1)
             }, name: type)
         case .constructor(let index, let fields):
-            return constructorNode(data, index: index, fields: fields, title: resolved.title, plain: plain, label: label, path: path)
+            return try constructorNode(data, index: index, fields: fields, title: resolved.title, plain: plain, label: label, path: path, budget: budget, depth: depth)
         case .anyOf(let variants):
             guard case .constructor(let constr) = data, let tag = constr.tag else {
                 // A sum of other forms: the first that fits.
-                for variant in variants where (try? decode(data, as: variant, path: path)) != nil {
-                    return dataNode(data, as: variant, label: label, path: path)
+                for variant in variants {
+                    do {
+                        _ = try decode(data, as: variant, path: path, budget: budget, depth: depth + 1)
+                    } catch BlueprintError.tooComplex {
+                        throw BlueprintError.tooComplex
+                    } catch {
+                        continue
+                    }
+                    return try dataNode(data, as: variant, label: label, path: path, budget: budget, depth: depth + 1)
                 }
                 return plain
             }
-            guard let variant = variants.compactMap({ try? resolve($0) }).first(where: { Self.constructorIndex($0) == Int(tag) }),
+            guard let variant = variants.compactMap({ try? resolve($0) }).first(where: { Self.constructorIndex($0) == Int(exactly: tag) }),
                 case .constructor(let index, let fields) = variant.kind
             else { return plain }
-            return constructorNode(data, index: index, fields: fields, title: variant.title, plain: plain, label: label, path: path)
+            return try constructorNode(data, index: index, fields: fields, title: variant.title, plain: plain, label: label, path: path, budget: budget, depth: depth)
         case .reference, .anyData, .unsupported, .builtin:
             return plain
         }
     }
 
     private func constructorNode(
-        _ data: PlutusData, index: Int, fields: [BlueprintSchema], title: String?, plain: DataNode, label: String, path: String
-    ) -> DataNode {
-        guard case .constructor(let constr) = data, constr.tag.map(Int.init) == index, constr.fields.count == fields.count else { return plain }
+        _ data: PlutusData, index: Int, fields: [BlueprintSchema], title: String?, plain: DataNode, label: String, path: String,
+        budget: BlueprintBudget, depth: Int
+    ) throws -> DataNode {
+        guard case .constructor(let constr) = data, constr.tag.flatMap({ Int(exactly: $0) }) == index, constr.fields.count == fields.count else { return plain }
         var node = DataNode(
             id: path, label: label, kind: .constructor(UInt64(index)), value: nil, text: nil,
-            children: zip(fields, constr.fields).enumerated().map { position, pair in
-                dataNode(pair.1, as: pair.0, label: pair.0.title ?? "\(position)", path: "\(path).\(position)")
+            children: try zip(fields, constr.fields).enumerated().map { position, pair in
+                try dataNode(pair.1, as: pair.0, label: pair.0.title ?? "\(position)", path: "\(path).\(position)", budget: budget, depth: depth + 1)
             }
         )
         node.typeName = title

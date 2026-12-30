@@ -144,7 +144,7 @@ struct BlueprintDataField: View {
             if !blueprints.contains(where: { $0.id == stored.id }) { blueprints.append(stored) }
             importProblem = nil
             let choices = BlueprintCatalog.choices([stored], role: role, purpose: purpose)
-            let matching = scriptHash.map { hash in choices.filter { $0.validator.hash == hash } } ?? []
+            let matching = scriptHash.map { hash in choices.filter { $0.validator.codeHash == hash } } ?? []
             if let only = matching.first ?? (choices.count == 1 ? choices.first : nil) { use(only) }
         } catch {
             importProblem = "\(url.lastPathComponent): \(error)"

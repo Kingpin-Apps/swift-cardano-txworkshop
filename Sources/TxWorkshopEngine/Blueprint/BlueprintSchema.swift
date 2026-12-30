@@ -75,7 +75,8 @@ public struct BlueprintSchema: Sendable, Equatable {
 
 extension BlueprintSchema {
     /// Reads a schema object from a blueprint's JSON.
-    static func parse(_ json: Any, at path: String) throws -> BlueprintSchema {
+    static func parse(_ json: Any, at path: String, depth: Int = 0) throws -> BlueprintSchema {
+        guard depth < BlueprintBudget.maxDepth else { throw BlueprintError.notABlueprint("Its types are nested too deeply.") }
         guard let object = json as? [String: Any] else {
             throw BlueprintError.notABlueprint("\(path) is not a schema object.")
         }
@@ -84,14 +85,14 @@ extension BlueprintSchema {
         func schema(_ kind: Kind) -> BlueprintSchema { BlueprintSchema(title: title, description: description, kind: kind) }
         func child(_ value: Any?, _ name: String) throws -> BlueprintSchema {
             guard let value else { throw BlueprintError.notABlueprint("\(path) has no \(name).") }
-            return try parse(value, at: "\(path).\(name)")
+            return try parse(value, at: "\(path).\(name)", depth: depth + 1)
         }
 
         if let reference = object["$ref"] as? String {
             return schema(.reference(try Self.definitionName(reference)))
         }
         if let variants = (object["anyOf"] ?? object["oneOf"]) as? [Any] {
-            return schema(.anyOf(try variants.enumerated().map { try parse($1, at: "\(path).anyOf[\($0)]") }))
+            return schema(.anyOf(try variants.enumerated().map { try parse($1, at: "\(path).anyOf[\($0)]", depth: depth + 1) }))
         }
         for keyword in ["allOf", "not"] where object[keyword] != nil {
             return schema(.unsupported(keyword))
@@ -111,15 +112,15 @@ extension BlueprintSchema {
             )))
         case "list":
             if let items = object["items"] as? [Any] {
-                return schema(.tuple(try items.enumerated().map { try parse($1, at: "\(path).items[\($0)]") }))
+                return schema(.tuple(try items.enumerated().map { try parse($1, at: "\(path).items[\($0)]", depth: depth + 1) }))
             }
             return schema(.list(try child(object["items"], "items"), itemLimits(object)))
         case "map":
             return schema(.map(keys: try child(object["keys"], "keys"), values: try child(object["values"], "values"), itemLimits(object)))
         case "constructor":
-            guard let index = object["index"] as? Int else { throw BlueprintError.notABlueprint("\(path) is a constructor with no index.") }
+            guard let index = object["index"] as? Int, index >= 0 else { throw BlueprintError.notABlueprint("\(path) is a constructor with no index.") }
             let fields = object["fields"] as? [Any] ?? []
-            return schema(.constructor(index: index, fields: try fields.enumerated().map { try parse($1, at: "\(path).fields[\($0)]") }))
+            return schema(.constructor(index: index, fields: try fields.enumerated().map { try parse($1, at: "\(path).fields[\($0)]", depth: depth + 1) }))
         case "#unit": return schema(.builtin(.unit))
         case "#boolean": return schema(.builtin(.boolean))
         case "#integer": return schema(.builtin(.integer))

@@ -150,6 +150,30 @@ public struct BuildRecipe: Codable, Sendable, Equatable {
         proposals = try c.decodeIfPresent([ProposalDraft].self, forKey: .proposals) ?? []
         donation = try c.decodeIfPresent(UInt64.self, forKey: .donation)
         blueprints = try c.decodeIfPresent([StoredBlueprint].self, forKey: .blueprints) ?? []
+        updateBlueprintReferences()
+    }
+
+    /// Points forms and parameters saved with a blueprint's former id at its
+    /// present one.
+    private mutating func updateBlueprintReferences() {
+        guard !blueprints.isEmpty else { return }
+        let current = Dictionary(blueprints.map { (StoredBlueprint.formerID(of: $0.json), $0.id) }, uniquingKeysWith: { first, _ in first })
+        func update(_ form: inout BlueprintForm?) {
+            if let id = form?.blueprint, let now = current[id] { form?.blueprint = now }
+        }
+        func update(_ parameters: inout BlueprintParameters?) {
+            if let id = parameters?.blueprint, let now = current[id] { parameters?.blueprint = now }
+        }
+        for index in outputs.indices { update(&outputs[index].datumForm) }
+        for index in mints.indices {
+            update(&mints[index].redeemerForm)
+            update(&mints[index].scriptParameters)
+        }
+        for index in scriptInputs.indices {
+            update(&scriptInputs[index].datumForm)
+            update(&scriptInputs[index].redeemerForm)
+            update(&scriptInputs[index].scriptParameters)
+        }
     }
 }
 

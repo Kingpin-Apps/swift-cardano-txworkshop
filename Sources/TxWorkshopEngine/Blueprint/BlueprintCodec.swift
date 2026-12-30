@@ -9,8 +9,7 @@ extension Blueprint {
     /// cardano-cli write it. Throws ``BlueprintError/invalid(_:)`` with every
     /// field that is wrong.
     public func encode(_ value: BlueprintValue, as schema: BlueprintSchema, path: String) throws -> PlutusData {
-        var problems: [BlueprintProblem] = []
-        let data = encode(value, schema, path: path, problems: &problems)
+        let (data, problems) = try encoded(value, as: schema, path: path)
         guard problems.isEmpty, let data else { throw BlueprintError.invalid(problems) }
         return data
     }
@@ -22,21 +21,35 @@ extension Blueprint {
 
     /// Every field of `value` that does not fit `schema`.
     public func problems(_ value: BlueprintValue, as schema: BlueprintSchema, path: String) -> [BlueprintProblem] {
-        var problems: [BlueprintProblem] = []
-        _ = encode(value, schema, path: path, problems: &problems)
-        return problems
+        (try? encoded(value, as: schema, path: path).problems) ?? []
+    }
+
+    private func encoded(_ value: BlueprintValue, as schema: BlueprintSchema, path: String) throws -> (data: PlutusData?, problems: [BlueprintProblem]) {
+        try DeepStack.runNow {
+            var problems: [BlueprintProblem] = []
+            let data = encode(value, schema, path: path, budget: BlueprintBudget(), depth: 0, problems: &problems)
+            return (data, problems)
+        }
     }
 
     /// `data` read as type `schema`, to fill a form. Throws
     /// ``BlueprintError/mismatch(path:_:)`` where the data parts from the type.
     public func decode(_ data: PlutusData, as schema: BlueprintSchema, path: String) throws -> BlueprintValue {
+        try DeepStack.runNow { try decode(data, as: schema, path: path, budget: BlueprintBudget(), depth: 0) }
+    }
+
+    func decode(_ data: PlutusData, as schema: BlueprintSchema, path: String, budget: BlueprintBudget, depth: Int) throws -> BlueprintValue {
+        try budget.take(depth: depth)
         let resolved = try resolve(schema)
         func mismatch(_ expected: String) -> BlueprintError {
             .mismatch(path: path, "\(expected) expected, but the data is \(Self.shape(data)).")
         }
         switch resolved.kind {
         case .reference, .unsupported, .anyData:
-            return .data(try data.toCBORData().hex)
+            let bytes = try data.toCBORData()
+            // Large data read again for every form tried costs more than a step.
+            try budget.take(bytes.count / 32, depth: depth)
+            return .data(bytes.hex)
         case .integer:
             guard case .bigInt(let integer) = data else { throw mismatch("A whole number") }
             return .integer(String(integer.value))
@@ -45,45 +58,47 @@ extension Blueprint {
             return .bytes(bytes.data.hex)
         case .list(let items, _):
             guard let elements = Self.elements(data) else { throw mismatch("A list") }
-            return .list(try elements.enumerated().map { try decode($1, as: items, path: "\(path)[\($0)]") })
+            return .list(try elements.enumerated().map { try decode($1, as: items, path: "\(path)[\($0)]", budget: budget, depth: depth + 1) })
         case .tuple(let items):
             guard let elements = Self.elements(data) else { throw mismatch("A tuple") }
             guard elements.count == items.count else {
                 throw BlueprintError.mismatch(path: path, "A tuple of \(items.count) expected, but the list has \(elements.count).")
             }
             return .list(try zip(items, elements).enumerated().map { index, pair in
-                try decode(pair.1, as: pair.0, path: "\(path)[\(index)]")
+                try decode(pair.1, as: pair.0, path: "\(path)[\(index)]", budget: budget, depth: depth + 1)
             })
         case .map(let keys, let values, _):
             guard let pairs = data.mapEntries else { throw mismatch("A map") }
             return .map(try pairs.enumerated().map { index, pair in
                 BlueprintValue.Entry(
-                    key: try decode(pair.key, as: keys, path: "\(path)[\(index)].key"),
-                    value: try decode(pair.value, as: values, path: "\(path)[\(index)].value")
+                    key: try decode(pair.key, as: keys, path: "\(path)[\(index)].key", budget: budget, depth: depth + 1),
+                    value: try decode(pair.value, as: values, path: "\(path)[\(index)].value", budget: budget, depth: depth + 1)
                 )
             })
         case .constructor(let index, let fields):
             guard case .constructor(let constr) = data else { throw mismatch("Constructor \(index)") }
-            guard constr.tag.map(Int.init) == index else {
+            guard constr.tag.flatMap({ Int(exactly: $0) }) == index else {
                 throw BlueprintError.mismatch(path: path, "Constructor \(index) expected, but the data is constructor \(constr.tag.map(String.init) ?? "?").")
             }
             guard constr.fields.count == fields.count else {
                 throw BlueprintError.mismatch(path: path, "\(resolved.title ?? "Constructor \(index)") has \(fields.count) fields, but the data has \(constr.fields.count).")
             }
             return .constructor(index: index, fields: try zip(fields, constr.fields).enumerated().map { position, pair in
-                try decode(pair.1, as: pair.0, path: Self.fieldPath(path, pair.0, position))
+                try decode(pair.1, as: pair.0, path: Self.fieldPath(path, pair.0, position), budget: budget, depth: depth + 1)
             })
         case .anyOf(let variants):
             var reasons: [String] = []
             for variant in variants {
                 do {
-                    return try decode(data, as: variant, path: path)
+                    return try decode(data, as: variant, path: path, budget: budget, depth: depth + 1)
+                } catch BlueprintError.tooComplex {
+                    throw BlueprintError.tooComplex
                 } catch let error as BlueprintError {
-                    reasons.append(error.description)
+                    reasons.append(String(error.description.prefix(300)))
                 }
             }
             if case .constructor(let constr) = data, let tag = constr.tag,
-                !variants.contains(where: { (try? resolve($0)).map { Self.constructorIndex($0) == Int(tag) } ?? false }) {
+                !variants.contains(where: { (try? resolve($0)).map { Self.constructorIndex($0) == Int(exactly: tag) } ?? false }) {
                 throw BlueprintError.mismatch(path: path, "\(typeName(schema) ?? "The type") has no constructor \(tag).")
             }
             throw BlueprintError.mismatch(path: path, "None of \(typeName(schema) ?? "the type")'s forms fit: \(reasons.joined(separator: "; "))")
@@ -102,13 +117,14 @@ extension Blueprint {
 
     // MARK: - Encoding
 
-    private func encode(_ value: BlueprintValue, _ schema: BlueprintSchema, path: String, problems: inout [BlueprintProblem]) -> PlutusData? {
+    private func encode(_ value: BlueprintValue, _ schema: BlueprintSchema, path: String, budget: BlueprintBudget, depth: Int, problems: inout [BlueprintProblem]) -> PlutusData? {
         func problem(_ message: String) -> PlutusData? {
             problems.append(BlueprintProblem(path: path, message: message))
             return nil
         }
         let resolved: BlueprintSchema
         do {
+            try budget.take(depth: depth)
             resolved = try resolve(schema)
         } catch {
             return problem(String(describing: error))
@@ -153,14 +169,14 @@ extension Blueprint {
         case .list(let items, let limits):
             guard case .list(let elements) = value else { return problem("A list expected.") }
             if let message = Self.check(count: elements.count, limits) { _ = problem(message) }
-            let encoded = elements.enumerated().map { encode($1, items, path: "\(path)[\($0)]", problems: &problems) }
+            let encoded = elements.enumerated().map { encode($1, items, path: "\(path)[\($0)]", budget: budget, depth: depth + 1, problems: &problems) }
             if limits.uniqueItems, Set(elements).count < elements.count { _ = problem("The items must all differ.") }
             return Self.list(encoded)
 
         case .tuple(let items):
             guard case .list(let elements) = value, elements.count == items.count else { return problem("A tuple of \(items.count) expected.") }
             return Self.list(zip(elements, items).enumerated().map { index, pair in
-                encode(pair.0, pair.1, path: "\(path)[\(index)]", problems: &problems)
+                encode(pair.0, pair.1, path: "\(path)[\(index)]", budget: budget, depth: depth + 1, problems: &problems)
             })
 
         case .map(let keys, let values, let limits):
@@ -169,8 +185,8 @@ extension Blueprint {
             var pairs = OrderedDictionary<PlutusData, PlutusData>()
             var complete = true
             for (index, entry) in entries.enumerated() {
-                let key = encode(entry.key, keys, path: "\(path)[\(index)].key", problems: &problems)
-                let item = encode(entry.value, values, path: "\(path)[\(index)].value", problems: &problems)
+                let key = encode(entry.key, keys, path: "\(path)[\(index)].key", budget: budget, depth: depth + 1, problems: &problems)
+                let item = encode(entry.value, values, path: "\(path)[\(index)].value", budget: budget, depth: depth + 1, problems: &problems)
                 guard let key, let item else { complete = false; continue }
                 if pairs[key] != nil {
                     problems.append(BlueprintProblem(path: "\(path)[\(index)].key", message: "This key is already in the map."))
@@ -186,7 +202,7 @@ extension Blueprint {
             }
             guard elements.count == fields.count else { return problem("\(fields.count) fields expected, not \(elements.count).") }
             let encoded = zip(elements, fields).enumerated().map { position, pair in
-                encode(pair.0, pair.1, path: Self.fieldPath(path, pair.1, position), problems: &problems)
+                encode(pair.0, pair.1, path: Self.fieldPath(path, pair.1, position), budget: budget, depth: depth + 1, problems: &problems)
             }
             guard encoded.allSatisfy({ $0 != nil }) else { return nil }
             return .constructor(Constr(tag: UInt64(index), fields: encoded.compactMap { $0 }, useIndefiniteList: true))
@@ -196,12 +212,12 @@ extension Blueprint {
             // A sum of constructors: the value names its constructor.
             if case .constructor(let chosen, _) = value,
                 let variant = resolvedVariants.first(where: { Self.constructorIndex($0) == chosen }) {
-                return encode(value, variant, path: path, problems: &problems)
+                return encode(value, variant, path: path, budget: budget, depth: depth + 1, problems: &problems)
             }
             // Otherwise the first form the value fits.
             for variant in resolvedVariants {
                 var attempt: [BlueprintProblem] = []
-                if let data = encode(value, variant, path: path, problems: &attempt), attempt.isEmpty { return data }
+                if let data = encode(value, variant, path: path, budget: budget, depth: depth + 1, problems: &attempt), attempt.isEmpty { return data }
             }
             return problem("This is not one of \(typeName(schema) ?? "the type")'s forms.")
 

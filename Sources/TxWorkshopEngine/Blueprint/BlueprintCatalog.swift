@@ -35,13 +35,13 @@ public struct BlueprintChoice: Sendable, Equatable, Identifiable {
 /// Stored blueprints, read once and looked up by script hash or by a form's
 /// reference.
 public enum BlueprintCatalog {
-    private static let cache = Mutex<[String: Blueprint]>([:])
+    private static let cache = Mutex<[String: (json: String, blueprint: Blueprint)]>([:])
 
     /// The blueprint `stored` holds, read once per app run.
     public static func blueprint(_ stored: StoredBlueprint) throws -> Blueprint {
-        if let cached = cache.withLock({ $0[stored.id] }) { return cached }
+        if let cached = cache.withLock({ $0[stored.id] }), cached.json == stored.json { return cached.blueprint }
         let parsed = try Blueprint(json: Data(stored.json.utf8))
-        cache.withLock { $0[stored.id] = parsed }
+        cache.withLock { $0[stored.id] = (stored.json, parsed) }
         return parsed
     }
 
@@ -55,7 +55,7 @@ public enum BlueprintCatalog {
         }
     }
 
-    /// The validators for a script hash with a `role` argument, preferring
+    /// The validators whose code has a script hash, with a `role` argument, preferring
     /// `purpose` when a script has several. `applied` names the validators of
     /// scripts made by applying parameters, whose hashes the blueprint cannot know.
     public static func choices(
@@ -71,7 +71,7 @@ public enum BlueprintCatalog {
                 $0.validator.title == parameters.validator || (!stem.isEmpty && $0.validator.title.hasPrefix(stem + "."))
             }
         } else {
-            matching = choices(stored, role: role).filter { $0.validator.hash == hash }
+            matching = choices(stored, role: role).filter { $0.validator.codeHash == hash }
         }
         let forPurpose = matching.filter { $0.validator.purpose == purpose }
         return forPurpose.isEmpty ? matching : forPurpose

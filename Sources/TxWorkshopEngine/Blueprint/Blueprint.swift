@@ -34,6 +34,9 @@ public struct Blueprint: Sendable, Equatable {
         /// The script hash the blueprint states, as hex.
         public var hash: String?
         public var plutusVersion: Int
+        /// The script hash of ``compiledCode``; `nil` when there is no code
+        /// that reads. Scripts are matched by this, not by the hash stated.
+        public internal(set) var codeHash: String?
 
         public var id: String { title }
 
@@ -80,7 +83,7 @@ public struct Blueprint: Sendable, Equatable {
         var definitions: [String: BlueprintSchema] = [:]
         for (name, schema) in root["definitions"] as? [String: Any] ?? [:] {
             let unescaped = name.replacingOccurrences(of: "~1", with: "/").replacingOccurrences(of: "~0", with: "~")
-            definitions[unescaped] = try BlueprintSchema.parse(schema, at: "definitions.\(name)")
+            definitions[unescaped] = try DeepStack.runNow { try BlueprintSchema.parse(schema, at: "definitions.\(name)") }
         }
         self.definitions = definitions
 
@@ -93,10 +96,10 @@ public struct Blueprint: Sendable, Equatable {
                 guard let object = value as? [String: Any] else { return nil }
                 return Argument(
                     title: object["title"] as? String, description: object["description"] as? String,
-                    schema: try BlueprintSchema.parse(object["schema"] ?? [String: Any](), at: "\(title).\(name)")
+                    schema: try DeepStack.runNow { try BlueprintSchema.parse(object["schema"] ?? [String: Any](), at: "\(title).\(name)") }
                 )
             }
-            return Validator(
+            var validator = Validator(
                 title: title,
                 description: object["description"] as? String,
                 datum: try argument(object["datum"], "datum"),
@@ -106,6 +109,8 @@ public struct Blueprint: Sendable, Equatable {
                 hash: (object["hash"] as? String)?.lowercased(),
                 plutusVersion: Self.plutusVersion(object["plutusVersion"]) ?? defaultVersion
             )
+            validator.codeHash = try? validator.computedHash()
+            return validator
         }
         for reference in Self.references(in: self) where definitions[reference] == nil {
             throw BlueprintError.unknownReference(reference)
@@ -151,7 +156,7 @@ public struct Blueprint: Sendable, Equatable {
 
     /// The validators whose script hash is `hash` (one per purpose).
     public func validators(forScriptHash hash: String) -> [Validator] {
-        validators.filter { $0.hash == hash.lowercased() }
+        validators.filter { $0.codeHash == hash.lowercased() }
     }
 
     private static func plutusVersion(_ value: Any?) -> Int? {
@@ -194,6 +199,8 @@ public enum BlueprintError: Error, Sendable, Equatable, CustomStringConvertible 
     case invalid([BlueprintProblem])
     /// The data does not have the shape the type describes, at `path`.
     case mismatch(path: String, String)
+    /// Reading a value took more levels or steps than ``BlueprintBudget`` allows.
+    case tooComplex
 
     public var description: String {
         switch self {
@@ -201,6 +208,7 @@ public enum BlueprintError: Error, Sendable, Equatable, CustomStringConvertible 
         case .unknownReference(let name): "The blueprint refers to a type it does not define: \(name)."
         case .invalid(let problems): problems.map(\.description).joined(separator: "\n")
         case .mismatch(let path, let reason): "\(path): \(reason)"
+        case .tooComplex: "The type is nested too deeply, or takes too long to read."
         }
     }
 }
