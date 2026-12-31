@@ -163,7 +163,9 @@ struct BuildView: View {
                     } icon: {
                         Image(systemName: "building.columns")
                     }
+                    .twMenuRowLabel()
                 }
+                .twMenuRow()
                 .fileImporter(
                     isPresented: $isImportingCertificates, allowedContentTypes: [.data, .json, .plainText], allowsMultipleSelection: true
                 ) { result in

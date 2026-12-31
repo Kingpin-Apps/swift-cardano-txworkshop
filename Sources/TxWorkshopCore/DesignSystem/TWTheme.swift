@@ -233,4 +233,27 @@ extension View {
         self
         #endif
     }
+
+    /// Stretches a menu's label over its whole form row on touch platforms,
+    /// where a menu, unlike a button, opens only from its label. The menu
+    /// itself takes ``twMenuRow()``. A Mac draws a menu at its own size.
+    public func twMenuRowLabel() -> some View {
+        #if os(iOS) || os(visionOS)
+        padding(.vertical, TWSpacing.l)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(.rect)
+        #else
+        self
+        #endif
+    }
+
+    /// Gives a menu's form row no height of its own, as its label brings it:
+    /// see ``twMenuRowLabel()``.
+    public func twMenuRow() -> some View {
+        #if os(iOS) || os(visionOS)
+        listRowInsets(.vertical, 0)
+        #else
+        self
+        #endif
+    }
 }

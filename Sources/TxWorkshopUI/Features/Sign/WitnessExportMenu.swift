@@ -152,7 +152,9 @@ struct CoSigningExportMenu: View {
             } icon: {
                 Image(systemName: "square.and.arrow.up.on.square")
             }
+            .twMenuRowLabel()
         }
+        .twMenuRow()
         .sharePicker($pendingShare)
         .help(Text("Share the transaction with co-signers, or save it, with or without its signatures, for whoever assembles it", bundle: #bundle))
         .accessibilityIdentifier("coSigningExport")
