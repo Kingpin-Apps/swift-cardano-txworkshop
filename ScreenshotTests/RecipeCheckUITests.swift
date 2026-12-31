@@ -88,7 +88,8 @@ final class RecipeCheckUITests: XCTestCase {
             let screen = app.frame.height
             return element.frame.minY > screen * 0.2 && element.frame.maxY < screen * 0.85
         }
-        for _ in 0..<10 where !clear() {
+        for _ in 0..<10 {
+            if clear() { return }
             upwards ? app.swipeDown() : app.swipeUp()
             // A tap while the form still coasts only stops it.
             sleep(1)

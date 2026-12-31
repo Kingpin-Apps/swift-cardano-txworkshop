@@ -16,15 +16,7 @@ final class UTxOChoiceUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments += ["-providerOnboardingShown", "YES"]
         app.launch()
-        let document = app.staticTexts["Choose UTxOs"].firstMatch
-        for place in ["Browse", "On My iPhone", "On My iPad", "TxWorkshop"] where !document.exists {
-            let item = app.buttons[place].exists ? app.buttons[place] : app.staticTexts[place]
-            if item.exists { item.tap(); sleep(1) }
-        }
-        XCTAssertTrue(document.waitForExistence(timeout: 10), "Choose UTxOs is not in the app's Documents.")
-        // The name renames; the icon above it opens.
-        document.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0)).withOffset(CGVector(dx: 0, dy: -60)).tap()
-        sleep(3)
+        app.openDocument("Choose UTxOs", in: self)
         go(to: "Build", in: app)
 
         // Build sits at the foot of a long form.
@@ -58,7 +50,8 @@ final class UTxOChoiceUITests: XCTestCase {
 
     @MainActor
     private func save(_ name: String) {
-        try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: "/private/tmp/claude-501/-Users-hadderley-Documents-AgenticOS/8ed2b6c3-a439-4621-baf7-08e15b8ce0dd/scratchpad/\(name).png"))
+        let folder = ProcessInfo.processInfo.environment["UITEST_SCREENSHOTS"] ?? NSTemporaryDirectory()
+        try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: folder).appendingPathComponent("\(name).png"))
     }
 
     // MARK: - Navigation
@@ -85,12 +78,14 @@ final class UTxOChoiceUITests: XCTestCase {
         }
         // Toward the element when it is laid out but off screen; else on, then
         // back: a list lays out only the rows near the screen.
-        for _ in 0..<15 where !clear() {
+        for _ in 0..<15 {
+            if clear() { return }
             let above = element.exists && element.frame.maxY < app.frame.height * 0.2
             above || upwards ? app.swipeDown() : app.swipeUp()
             sleep(1)
         }
-        for _ in 0..<30 where !clear() {
+        for _ in 0..<30 {
+            if clear() { return }
             upwards ? app.swipeUp() : app.swipeDown()
             sleep(1)
         }

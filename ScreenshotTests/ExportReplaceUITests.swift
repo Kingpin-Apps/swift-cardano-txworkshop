@@ -14,15 +14,7 @@ final class ExportReplaceUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments += ["-providerOnboardingShown", "YES"]
         app.launch()
-        let document = app.staticTexts["Export Sample"].firstMatch
-        for place in ["Browse", "On My iPhone", "On My iPad", "TxWorkshop"] where !document.exists {
-            let item = app.buttons[place].exists ? app.buttons[place] : app.staticTexts[place]
-            if item.exists { item.tap(); sleep(1) }
-        }
-        XCTAssertTrue(document.waitForExistence(timeout: 10), "Export Sample is not in the app's Documents.")
-        // The name renames; the icon above it opens.
-        document.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0)).withOffset(CGVector(dx: 0, dy: -60)).tap()
-        XCTAssertTrue(app.staticTexts["In short"].waitForExistence(timeout: 20), "The document never opened.")
+        app.openDocument("Export Sample", in: self)
 
         let menu = app.buttons["exportShare"].firstMatch
         XCTAssertTrue(menu.waitForExistence(timeout: 10), "No Export & Share menu.")
@@ -77,6 +69,7 @@ final class ExportReplaceUITests: XCTestCase {
 
     @MainActor
     private func save(_ name: String) {
-        try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: "/private/tmp/claude-501/-Users-hadderley-Documents-AgenticOS/8ed2b6c3-a439-4621-baf7-08e15b8ce0dd/scratchpad/\(name).png"))
+        let folder = ProcessInfo.processInfo.environment["UITEST_SCREENSHOTS"] ?? NSTemporaryDirectory()
+        try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: folder).appendingPathComponent("\(name).png"))
     }
 }

@@ -18,7 +18,7 @@ final class TransactionEditorUITests: XCTestCase {
     @MainActor
     func testEditInBuildBuildsTheTransactionAgain() throws {
         let app = launch()
-        open("Edit Me", in: app)
+        app.openDocument("Edit Me", in: self)
 
         app.tapToolbar("editInBuild", label: "Edit in Build…")
         let replace = app.buttons["Replace"].firstMatch
@@ -56,7 +56,7 @@ final class TransactionEditorUITests: XCTestCase {
     @MainActor
     func testEditWithoutChainDataPointsToChainData() throws {
         let app = launch()
-        open("Needs Chain Data", in: app)
+        app.openDocument("Needs Chain Data", in: self)
         app.tapToolbar("editInBuild", label: "Edit in Build…")
         let alert = app.alerts.firstMatch
         XCTAssertTrue(alert.waitForExistence(timeout: 10), "No alert for the missing UTxOs.")
@@ -72,7 +72,7 @@ final class TransactionEditorUITests: XCTestCase {
     @MainActor
     func testStartOverClearsTheForm() throws {
         let app = launch()
-        open("Edit Me", in: app)
+        app.openDocument("Edit Me", in: self)
         app.tapToolbar("editInBuild", label: "Edit in Build…")
         // A form saved by an earlier edit is replaced, after asking.
         let replace = app.buttons["Replace"].firstMatch
@@ -102,7 +102,7 @@ final class TransactionEditorUITests: XCTestCase {
     @MainActor
     func testConfirmedSubmissionLinksToTheExplorer() throws {
         let app = launch()
-        open("Edit Me", in: app)
+        app.openDocument("Edit Me", in: self)
         go(to: "Sign & Submit", in: app)
         let link = app.links.containing(NSPredicate(format: "label CONTAINS %@", Self.transactionID)).firstMatch
         scroll(app, toReveal: link)
@@ -114,7 +114,7 @@ final class TransactionEditorUITests: XCTestCase {
     @MainActor
     func testSigningKeyFile() throws {
         let app = launch()
-        open("Edit Me", in: app)
+        app.openDocument("Edit Me", in: self)
         go(to: "Sign & Submit", in: app)
         let add = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Add a Signing Key'")).firstMatch
         scroll(app, toReveal: add)
@@ -179,7 +179,7 @@ final class TransactionEditorUITests: XCTestCase {
     @MainActor
     func testWitnessExport() throws {
         let app = launch()
-        open("Edit Me", in: app)
+        app.openDocument("Edit Me", in: self)
         go(to: "Sign & Submit", in: app)
 
         // A co-signer's witness, pasted in.
@@ -246,43 +246,6 @@ final class TransactionEditorUITests: XCTestCase {
         return app
     }
 
-    /// Opens the document `name` from the app's Documents.
-    @MainActor
-    private func open(_ name: String, in app: XCUIApplication) {
-        // The sidebar's Overview row, or the Overview's own first heading,
-        // which is what an iPhone opens on.
-        let opened = app.staticTexts.matching(NSPredicate(format: "label == 'Overview' OR label == 'In short'")).firstMatch
-        let document = app.staticTexts[name].firstMatch
-        // The document browser takes a while to come up after launch; on
-        // visionOS it has no Browse tab, and may open on the folder itself.
-        let browser = NSPredicate(format: "exists == true")
-        _ = XCTWaiter.wait(for: [
-            expectation(for: browser, evaluatedWith: app.buttons["Browse"].firstMatch),
-        ], timeout: 30)
-        // A tap on a folder in Files can be lost: go through again.
-        for _ in 0..<2 where !document.waitForExistence(timeout: 3) {
-            browse(to: document, through: ["Browse", "On My Apple Vision Pro", "On My iPhone", "On My iPad", "TxWorkshop"], in: app)
-        }
-        XCTAssertTrue(document.waitForExistence(timeout: 10), "\(name) is not in the app's Documents.")
-        // On visionOS Files takes a tap on the document's cell, not one at an
-        // offset from its name.
-        let cell = app.cells.containing(.staticText, identifier: name).firstMatch
-        if UIDevice.current.userInterfaceIdiom == .vision, cell.exists {
-            cell.tap()
-            XCTAssertTrue(opened.waitForExistence(timeout: 20), "\(name) did not open.")
-            sleep(2)
-            return
-        }
-        // The name renames; the icon above it opens. How far above depends
-        // on the platform, so each try waits for the document to show.
-        for offset in [-60.0, -35.0, -20.0] where !opened.waitForExistence(timeout: offset == -60 ? 0 : 10) {
-            guard document.exists else { break }
-            document.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0)).withOffset(CGVector(dx: 0, dy: offset)).tap()
-        }
-        XCTAssertTrue(opened.waitForExistence(timeout: 10), "\(name) did not open.")
-        sleep(2)
-    }
-
     /// Scrolls the detail pane, the widest list, by a swipe on it: visionOS
     /// rejects app-wide swipes ("invalid scene ID") but takes one on an
     /// element. `down` moves the content down, toward its top.
@@ -300,19 +263,6 @@ final class TransactionEditorUITests: XCTestCase {
         for _ in 0..<5 where !((field.value(forKey: "hasKeyboardFocus") as? Bool) ?? false) {
             field.tap()
             sleep(1)
-        }
-    }
-
-    /// Taps through the browser's places, in order, until `target` shows.
-    @MainActor
-    private func browse(to target: XCUIElement, through places: [String], in app: XCUIApplication) {
-        for place in places where !target.waitForExistence(timeout: 2) {
-            // The app's own folder shares its name with other text on screen:
-            // tap the folder's cell, not the first label that matches.
-            let cell = app.cells.containing(.staticText, identifier: place).firstMatch
-            let item = app.buttons[place].exists ? app.buttons[place].firstMatch
-                : cell.exists ? cell : app.staticTexts[place].firstMatch
-            if item.waitForExistence(timeout: 3) { item.tap(); sleep(2) }
         }
     }
 
@@ -348,12 +298,14 @@ final class TransactionEditorUITests: XCTestCase {
             return element.frame.minY > screen * 0.12 && element.frame.maxY < screen * 0.97
         }
         // A second after each swipe, so the list has stopped moving.
-        for _ in 0..<15 where !clear() {
+        for _ in 0..<15 {
+            if clear() { return }
             let above = element.exists && element.frame.maxY < app.frame.height * 0.12
             drag(app, down: above || upwards)
             sleep(1)
         }
-        for _ in 0..<30 where !clear() {
+        for _ in 0..<30 {
+            if clear() { return }
             drag(app, down: !upwards)
             sleep(1)
         }

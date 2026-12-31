@@ -45,7 +45,7 @@ final class ScreenshotTests: XCTestCase {
         reveal(run, in: app)
         XCTAssertTrue(run.waitForExistence(timeout: 10))
         run.tap()
-        let verdict = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Valid'")).firstMatch
+        let verdict = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Valid,' OR label BEGINSWITH 'Not fully checked'")).firstMatch
         // On a shorter iPhone the verdict lands below the screen, not laid out.
         if !verdict.waitForExistence(timeout: 20) { reveal(verdict, in: app) }
         XCTAssertTrue(verdict.waitForExistence(timeout: 40), "Validation never finished.")

@@ -133,17 +133,7 @@ final class BlueprintFormUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments += ["-providerOnboardingShown", "YES"]
         app.launch()
-        let document = app.staticTexts["Blueprint Order"].firstMatch
-        for place in ["Browse", "On My iPhone", "TxWorkshop"] where !document.exists {
-            let item = app.buttons[place].exists ? app.buttons[place] : app.staticTexts[place]
-            if item.exists { item.tap(); sleep(1) }
-        }
-        XCTAssertTrue(document.waitForExistence(timeout: 10), "Blueprint Order is not in the app's Documents.")
-        // The name renames; the icon above it opens.
-        document.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0)).withOffset(CGVector(dx: 0, dy: -60)).tap()
-        let opened = app.staticTexts["In short"].waitForExistence(timeout: 20)
-        if !opened { save("blueprint-open-failed") }
-        XCTAssertTrue(opened, "The document never opened.")
+        app.openDocument("Blueprint Order", in: self)
         go(to: "Inputs & Outputs", in: app)
 
         let order = app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Order · 10 fields'")).firstMatch
@@ -164,7 +154,8 @@ final class BlueprintFormUITests: XCTestCase {
 
     @MainActor
     private func save(_ name: String) {
-        try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: "/private/tmp/claude-501/-Users-hadderley-Documents-AgenticOS/8ed2b6c3-a439-4621-baf7-08e15b8ce0dd/scratchpad/\(name).png"))
+        let folder = ProcessInfo.processInfo.environment["UITEST_SCREENSHOTS"] ?? NSTemporaryDirectory()
+        try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: folder).appendingPathComponent("\(name).png"))
     }
 
     // MARK: - Navigation
@@ -191,7 +182,8 @@ final class BlueprintFormUITests: XCTestCase {
         }
         // Toward the element when it is laid out but off screen; else on, then
         // back: a list lays out only the rows near the screen.
-        for _ in 0..<15 where !clear() {
+        for _ in 0..<15 {
+            if clear() { return }
             if element.exists {
                 app.dragToMiddle(element)
             } else {
@@ -199,7 +191,8 @@ final class BlueprintFormUITests: XCTestCase {
             }
             sleep(1)
         }
-        for _ in 0..<30 where !clear() {
+        for _ in 0..<30 {
+            if clear() { return }
             if element.exists {
                 app.dragToMiddle(element)
             } else {

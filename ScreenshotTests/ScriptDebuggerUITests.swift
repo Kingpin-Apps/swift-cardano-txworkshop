@@ -13,15 +13,7 @@ final class ScriptDebuggerUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments += ["-providerOnboardingShown", "YES"]
         app.launch()
-        let document = app.staticTexts["Minswap Batch"].firstMatch
-        for place in ["Browse", "On My iPhone", "On My iPad", "TxWorkshop"] where !document.exists {
-            let item = app.buttons[place].exists ? app.buttons[place] : app.staticTexts[place]
-            if item.exists { item.tap(); sleep(1) }
-        }
-        XCTAssertTrue(document.waitForExistence(timeout: 10), "Minswap Batch is not in the app's Documents.")
-        // The name renames; the icon above it opens.
-        document.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0)).withOffset(CGVector(dx: 0, dy: -60)).tap()
-        XCTAssertTrue(app.staticTexts["In short"].waitForExistence(timeout: 20), "The document never opened.")
+        app.openDocument("Minswap Batch", in: self)
         go(to: "Scripts & Datums", in: app)
 
         let debug = app.buttons["Debug Script"].firstMatch
@@ -64,14 +56,7 @@ final class ScriptDebuggerUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments += ["-providerOnboardingShown", "YES"]
         app.launch()
-        let document = app.staticTexts["Minswap Batch"].firstMatch
-        for place in ["Browse", "On My iPhone", "On My iPad", "TxWorkshop"] where !document.exists {
-            let item = app.buttons[place].exists ? app.buttons[place] : app.staticTexts[place]
-            if item.exists { item.tap(); sleep(1) }
-        }
-        XCTAssertTrue(document.waitForExistence(timeout: 10), "Minswap Batch is not in the app's Documents.")
-        document.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0)).withOffset(CGVector(dx: 0, dy: -60)).tap()
-        XCTAssertTrue(app.staticTexts["In short"].waitForExistence(timeout: 20), "The document never opened.")
+        app.openDocument("Minswap Batch", in: self)
         go(to: "Scripts & Datums", in: app)
         let debug = app.buttons["Debug Script"].firstMatch
         XCTAssertTrue(debug.waitForExistence(timeout: 10))
@@ -106,14 +91,7 @@ final class ScriptDebuggerUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments += ["-providerOnboardingShown", "YES"]
         app.launch()
-        let document = app.staticTexts["Minswap Batch"].firstMatch
-        for place in ["Browse", "On My iPhone", "On My iPad", "TxWorkshop"] where !document.exists {
-            let item = app.buttons[place].exists ? app.buttons[place] : app.staticTexts[place]
-            if item.exists { item.tap(); sleep(1) }
-        }
-        XCTAssertTrue(document.waitForExistence(timeout: 10), "Minswap Batch is not in the app's Documents.")
-        document.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0)).withOffset(CGVector(dx: 0, dy: -60)).tap()
-        XCTAssertTrue(app.staticTexts["In short"].waitForExistence(timeout: 20), "The document never opened.")
+        app.openDocument("Minswap Batch", in: self)
         go(to: "Validate", in: app)
         let mode = app.staticTexts["Signing mode"].firstMatch
         XCTAssertTrue(mode.waitForExistence(timeout: 10), "No CIP-21 section.")
@@ -131,14 +109,7 @@ final class ScriptDebuggerUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments += ["-providerOnboardingShown", "YES"]
         app.launch()
-        let document = app.staticTexts["Minswap Batch"].firstMatch
-        for place in ["Browse", "On My iPhone", "On My iPad", "TxWorkshop"] where !document.exists {
-            let item = app.buttons[place].exists ? app.buttons[place] : app.staticTexts[place]
-            if item.exists { item.tap(); sleep(1) }
-        }
-        XCTAssertTrue(document.waitForExistence(timeout: 10), "Minswap Batch is not in the app's Documents.")
-        document.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0)).withOffset(CGVector(dx: 0, dy: -60)).tap()
-        XCTAssertTrue(app.staticTexts["In short"].waitForExistence(timeout: 20), "The document never opened.")
+        app.openDocument("Minswap Batch", in: self)
         go(to: "Chain Data", in: app)
         XCTAssertTrue(app.staticTexts["Tip slot"].firstMatch.waitForExistence(timeout: 10), "No tip slot.")
         XCTAssertTrue(app.staticTexts["Protocol version"].firstMatch.exists, "No protocol version.")
@@ -160,7 +131,8 @@ final class ScriptDebuggerUITests: XCTestCase {
 
     @MainActor
     private func save(_ name: String) {
-        try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: "/private/tmp/claude-501/-Users-hadderley-Documents-AgenticOS/8ed2b6c3-a439-4621-baf7-08e15b8ce0dd/scratchpad/\(name).png"))
+        let folder = ProcessInfo.processInfo.environment["UITEST_SCREENSHOTS"] ?? NSTemporaryDirectory()
+        try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: folder).appendingPathComponent("\(name).png"))
     }
 
     @MainActor
