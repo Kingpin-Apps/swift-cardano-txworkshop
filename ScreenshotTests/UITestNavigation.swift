@@ -47,7 +47,11 @@ extension XCUIApplication {
         ], timeout: 30)
         // A tap on a folder in Files can be lost: go through again.
         for _ in 0..<2 where !document.waitForExistence(timeout: 3) {
-            browse(to: document, through: ["Browse", "On My Apple Vision Pro", "On My iPhone", "On My iPad", "TxWorkshop"])
+            // An iPad's browser opens in the app's own folder and keeps the
+            // other places in its sidebar.
+            browse(to: document, through: UIDevice.current.userInterfaceIdiom == .pad
+                ? ["Browse", "Toggle sidebar", "On My iPad", "TxWorkshop"]
+                : ["Browse", "On My Apple Vision Pro", "On My iPhone", "TxWorkshop"])
         }
         XCTAssertTrue(document.waitForExistence(timeout: 10), "\(name) is not in the app's Documents.")
         // On visionOS Files takes a tap on the document's cell, not one at an
