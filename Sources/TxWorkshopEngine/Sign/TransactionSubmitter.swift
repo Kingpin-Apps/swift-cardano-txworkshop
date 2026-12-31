@@ -48,7 +48,7 @@ public enum SubmitError: Error, Sendable, Equatable, CustomStringConvertible {
 
     public var description: String {
         switch self {
-        case .refused(let reason): "The provider refused it: \(reason)"
+        case .refused(let reason): "The provider did not accept it: \(reason) If the server or the connection failed, it may still have gone out: look for it on the chain before you build another."
         case .badID(let id): "\(id) is not a transaction id."
         case .differentID(let expected, let reported):
             "The provider answered with the id \(reported.prefix(80)), but this transaction's id is \(expected). It may have been submitted: look for \(expected) on the chain before you submit again."
