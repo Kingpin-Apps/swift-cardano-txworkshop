@@ -213,8 +213,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/Kingpin-Apps/swift-cardano-core.git",
       "state" : {
-        "revision" : "6262a7cc44dcb74575a426abe44b5c0e157cb42b",
-        "version" : "0.12.1"
+        "revision" : "5bbdf545f3eb65d4e159971bce9a70fdaebdb323",
+        "version" : "0.13.0"
       }
     },
     {
