@@ -189,9 +189,6 @@
         }
       }
     },
-    "%lld inputs without their UTxO" : {
-
-    },
     "%lld items" : {
 
     },
@@ -3050,6 +3047,9 @@
 
     },
     "^[%lld input](inflect: true) not looked up, so their signers are not listed. Fetch chain data in Validate." : {
+
+    },
+    "^[%lld input](inflect: true) without a UTxO" : {
 
     },
     "^[%lld mismatch](inflect: true) with `%@` in the %@ schema." : {

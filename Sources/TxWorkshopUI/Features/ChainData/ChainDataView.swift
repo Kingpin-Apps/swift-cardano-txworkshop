@@ -164,7 +164,7 @@ struct ChainDataView: View {
                 if requirements.missingInputs.isEmpty {
                     Text("Every input's UTxO is here.", bundle: #bundle)
                 } else {
-                    Text("\(requirements.missingInputs.count) inputs without their UTxO", bundle: #bundle)
+                    Text(AttributedString(localized: "^[\(requirements.missingInputs.count) input](inflect: true) without a UTxO", bundle: #bundle))
                 }
             } icon: {
                 Image(systemName: requirements.missingInputs.isEmpty ? "checkmark.circle" : "circle.dashed")

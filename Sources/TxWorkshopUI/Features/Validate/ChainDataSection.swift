@@ -36,7 +36,7 @@ struct ChainDataSection: View {
                 RequirementRow(
                     isMet: requirements.missingInputs.isEmpty,
                     met: LocalizedStringResource("Every input's UTxO", bundle: #bundle),
-                    unmet: LocalizedStringResource("\(requirements.missingInputs.count) inputs without their UTxO", bundle: #bundle)
+                    unmet: LocalizedStringResource("^[\(requirements.missingInputs.count) input](inflect: true) without a UTxO", bundle: #bundle)
                 )
             }
             if let problem {
