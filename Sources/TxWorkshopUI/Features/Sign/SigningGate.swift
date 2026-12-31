@@ -96,6 +96,9 @@ extension TxWorkshopDocument {
 /// What the check before signing found: that it is running, that it failed,
 /// or what the document had wrong.
 struct SigningGateSection: View {
+    /// The row that says the check itself went wrong, to scroll to.
+    static let problemID = "signingGateProblem"
+
     let gate: SigningGate
     let transaction: Data?
 
@@ -110,7 +113,7 @@ struct SigningGateSection: View {
             }
         }
         if let problem = gate.problem {
-            Section { TWErrorText(problem) }
+            Section { TWErrorText(problem).id(Self.problemID) }
         }
         if !gate.changes.isEmpty, gate.changedTransaction == transaction {
             Section {
@@ -151,26 +154,36 @@ struct SigningGateSection: View {
         }
     }
 
+    /// What signing now would risk, before the reason the check failed: that
+    /// reason can hold whatever a server sent.
     static func message(_ question: SigningGate.Question) -> String {
         let why = switch question.reason {
         case .noProvider: String(localized: "There is no provider for the document's network.", bundle: #bundle)
-        case .failed(let reason): String(localized: "The provider could not be asked: \(reason)", bundle: #bundle)
+        case .failed(let reason): String(localized: "The provider could not be asked: \(short(reason))", bundle: #bundle)
         case .notFound: String(localized: "The provider does not know them; they may be spent.", bundle: #bundle)
         }
         let count = question.inputs.count
         let what = String(AttributedString(localized: "Who owns ^[\(count) input](inflect: true) of this transaction, and what they hold, could not be checked.", bundle: #bundle).characters)
-        return what + " " + why + "\n\n"
+        return what + " "
             + String(localized: "The document may be wrong about them, so more could leave your wallet than it shows. Sign only if you know where it came from.", bundle: #bundle)
+            + "\n\n" + why
+    }
+
+    /// A reason on one line, and no longer than fits beside the warning.
+    static func short(_ reason: String, limit: Int = 120) -> String {
+        let line = reason.split(whereSeparator: { $0.isWhitespace || $0.isNewline }).joined(separator: " ")
+        return line.count > limit ? line.prefix(limit).trimmingCharacters(in: .whitespaces) + "…" : line
     }
 }
 
 extension View {
-    /// Asks whether to sign when `gate` could not check the inputs.
+    /// Asks whether to sign when `gate` could not check the inputs. An alert,
+    /// as a confirmation dialog on iPhone leaves out its Cancel button.
     func signingQuestion(_ gate: SigningGate) -> some View {
-        confirmationDialog(
+        alert(
             Text("Sign without checking the inputs?", bundle: #bundle),
             isPresented: Binding { gate.question != nil } set: { if !$0 { gate.question = nil } },
-            titleVisibility: .visible, presenting: gate.question
+            presenting: gate.question
         ) { question in
             Button(role: .destructive) {
                 question.proceed()

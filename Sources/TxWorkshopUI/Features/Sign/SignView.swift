@@ -26,37 +26,49 @@ struct SignView: View {
     private var knownUTxOs: [String] { document.knownUTxOs }
 
     var body: some View {
-        Form {
-            if let transaction = document.content.transaction {
-                switch analysis {
-                case .idle, .loading:
-                    Section { ProgressView() }
-                case .failed(let message):
-                    Section { TWErrorText(message) }
-                case .loaded(let needed):
-                    SigningGateSection(gate: gate, transaction: transaction)
-                    SignaturesSection(
-                        needed: needed, keys: keys.keys, fetchedInputs: fetchedInputs, isChecking: gate.isChecking,
-                        onSign: sign, onRemoveInvalid: { removeInvalid(needed.invalidWitnesses) }
-                    )
-                    if FeeCheck.unusualFee(transaction, utxos: knownUTxOs) != nil {
-                        Section { UnusualFeeNotice(transaction: transaction, utxos: knownUTxOs) }
+        ScrollViewReader { proxy in
+            Form {
+                if let transaction = document.content.transaction {
+                    switch analysis {
+                    case .idle, .loading:
+                        Section { ProgressView() }
+                    case .failed(let message):
+                        Section { TWErrorText(message) }
+                    case .loaded(let needed):
+                        SigningGateSection(gate: gate, transaction: transaction)
+                        SignaturesSection(
+                            needed: needed, keys: keys.keys, fetchedInputs: fetchedInputs, isChecking: gate.isChecking,
+                            onSign: sign, onRemoveInvalid: { removeInvalid(needed.invalidWitnesses) }
+                        )
+                        if FeeCheck.unusualFee(transaction, utxos: knownUTxOs) != nil {
+                            Section { UnusualFeeNotice(transaction: transaction, utxos: knownUTxOs) }
+                        }
+                        if let problem {
+                            Section { TWErrorText(problem) }
+                        }
+                        HardwareSection(
+                            document: document, missing: Set(needed.signers.filter { !$0.isSigned }.map(\.keyHash)), gate: gate
+                        )
+                        WitnessesSection(document: document, onImport: { isImporting = true })
+                        SubmitSection(document: document, isComplete: needed.isComplete)
                     }
-                    if let problem {
-                        Section { TWErrorText(problem) }
-                    }
-                    HardwareSection(
-                        document: document, missing: Set(needed.signers.filter { !$0.isSigned }.map(\.keyHash)), gate: gate
-                    )
-                    WitnessesSection(document: document, onImport: { isImporting = true })
-                    SubmitSection(document: document, isComplete: needed.isComplete)
+                } else {
+                    Section { Text("Add or build a transaction first.", bundle: #bundle) }
                 }
-            } else {
-                Section { Text("Add or build a transaction first.", bundle: #bundle) }
+                KeysSection(onAdd: { isAddingKey = true })
             }
-            KeysSection(onAdd: { isAddingKey = true })
+            .formStyle(.grouped)
+            .onChange(of: gate.changes) { _, changes in
+                guard let first = changes.first else { return }
+                show(first.id, with: proxy)
+                AccessibilityNotification.Announcement(
+                    String(localized: "Not signed: the inputs are not what the document said", bundle: #bundle)
+                ).post()
+            }
+            .onChange(of: gate.problem) { _, problem in
+                if problem != nil { show(SigningGateSection.problemID, with: proxy) }
+            }
         }
-        .formStyle(.grouped)
         .navigationTitle(Text("Sign & Submit", bundle: #bundle))
         .signingQuestion(gate)
         .onChange(of: AnalysisKey(transaction: document.content.transaction, utxos: knownUTxOs, fetched: document.fetched), initial: true) {
@@ -70,6 +82,12 @@ struct SignView: View {
         }
         .sheet(isPresented: $isAddingKey) { AddKeySheet() }
         .sheet(isPresented: $isImporting) { ImportWitnessSheet(document: document, undoManager: undoManager) }
+    }
+
+    /// Brings a row into view: what stopped a signature is above the button
+    /// that was pressed, and on iPhone off the screen.
+    private func show(_ row: String, with proxy: ScrollViewProxy) {
+        withAnimation { proxy.scrollTo(row, anchor: .center) }
     }
 
     /// Signs with `key` for every unsigned signature it can make, once the

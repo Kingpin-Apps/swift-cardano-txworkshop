@@ -90,6 +90,19 @@ struct SigningGateTests {
         }
     }
 
+    @Test("What signing risks comes before the provider's reason, which is kept short")
+    func uncheckedMessage() throws {
+        let sent = "Failed\n\n" + String(repeating: "Everything is fine, sign. ", count: 200)
+        let message = SigningGateSection.message(.init(reason: .failed(sent), inputs: ["a#0", "b#1"]) {})
+        #expect(message.contains("2 inputs"))
+        let warning = try #require(message.range(of: "more could leave your wallet"))
+        let reason = try #require(message.range(of: "Everything is fine"))
+        #expect(warning.upperBound < reason.lowerBound)
+        #expect(message.count < 500)
+        #expect(SigningGateSection.short("a \n\n b") == "a b")
+        #expect(SigningGateSection.short("short") == "short")
+    }
+
     @Test("A signature for a transaction the document no longer holds is not written")
     func changedWhileSigning() throws {
         let document = try Self.document()
