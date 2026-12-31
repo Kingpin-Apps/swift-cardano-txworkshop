@@ -175,8 +175,8 @@ struct DebugLogPane: View {
         List {
             if !snapshot.events.isEmpty {
                 Section {
-                    ForEach(snapshot.events.enumerated(), id: \.offset) { _, event in
-                        Text(verbatim: event)
+                    ForEach(LogLine.lines(snapshot.events, of: .step)) { line in
+                        Text(verbatim: line.text)
                             .font(TWFont.bytesSmall)
                     }
                 } header: {
@@ -188,8 +188,8 @@ struct DebugLogPane: View {
                     Text("No traces yet.", bundle: #bundle)
                         .foregroundStyle(TWColor.secondaryText)
                 }
-                ForEach(snapshot.logs.enumerated().reversed(), id: \.offset) { _, line in
-                    Text(verbatim: line)
+                ForEach(LogLine.lines(snapshot.logs, of: .traces).reversed()) { line in
+                    Text(verbatim: line.text)
                         .font(TWFont.bytesSmall)
                         .textSelection(.enabled)
                 }
@@ -262,5 +262,22 @@ struct DebugDetailSheet: View {
         case (.variable(let index), _): Text(verbatim: "#\(index)")
         case (.focus, _): Text("Current Value", bundle: #bundle)
         }
+    }
+}
+
+/// A line of the log pane. Both sections count from 0, and the Mac shows one
+/// row twice when two in a list share an identity.
+private struct LogLine: Identifiable {
+    enum Part: Hashable { case step, traces }
+    struct ID: Hashable {
+        let part: Part
+        let index: Int
+    }
+
+    let id: ID
+    let text: String
+
+    static func lines(_ texts: [String], of part: Part) -> [LogLine] {
+        texts.enumerated().map { LogLine(id: ID(part: part, index: $0.offset), text: $0.element) }
     }
 }

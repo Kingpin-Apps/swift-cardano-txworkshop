@@ -56,11 +56,11 @@ struct SignaturesSection: View {
                 .labelStyle(.status(TWColor.warning))
             }
             if !needed.invalidWitnesses.isEmpty {
-                ForEach(needed.invalidWitnesses, id: \.self) { keyHash in
+                ForEach(needed.invalidWitnesses.map(InvalidSignature.init)) { invalid in
                     Label {
                         VStack(alignment: .leading, spacing: TWSpacing.xxs) {
                             Text("Not a valid signature of this transaction", bundle: #bundle)
-                            CopyableBytes(keyHash)
+                            CopyableBytes(invalid.keyHash)
                         }
                     } icon: {
                         Image(systemName: "xmark.seal")
@@ -100,4 +100,11 @@ struct SignaturesSection: View {
             }
         }
     }
+}
+
+/// A signature that does not verify. Its key is often a signer's too, and the
+/// Mac shows one row twice when two in a section share an identity.
+private struct InvalidSignature: Identifiable {
+    let keyHash: String
+    var id: String { "invalid \(keyHash)" }
 }
