@@ -79,12 +79,10 @@ struct ChainLookupSection: View {
                 }
             }
             let names = await tokens
-            guard resolved != nil || names != nil else {
-                if problem == nil {
-                    problem = AttributedString(localized: "The token registry could not be reached.", bundle: #bundle)
-                }
-                return
+            if names == nil, problem == nil {
+                problem = AttributedString(localized: "The token registry could not be reached.", bundle: #bundle)
             }
+            guard resolved != nil || names != nil else { return }
             if let missing = resolved?.missing, !missing.isEmpty {
                 problem = AttributedString(localized: "^[\(missing.count) input](inflect: true) not found.", bundle: #bundle)
             }

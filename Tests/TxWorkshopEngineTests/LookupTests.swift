@@ -69,6 +69,11 @@ struct LookupTests {
         #expect(RegistryURLProtocol.lastURL?.absoluteString == "https://metadata.world.dev.cardano.org/metadata/query")
         #expect(try await lookup.lookup(mint, network: .custom(magic: 42)).isEmpty)
 
+        // An entry nobody can read does not hide the others' names.
+        let good = String(decoding: RegistryURLProtocol.body, as: UTF8.self)
+        RegistryURLProtocol.body = Data(good.replacing("{\"subjects\": [", with: "{\"subjects\": [{\"subject\": \"abcd\", \"name\": 5}, ").utf8)
+        #expect(try await lookup.lookup(mint, network: .preprod) == tokens)
+
         let snapshot = ChainContextSnapshot(fetchedAt: .now, utxos: [], tokens: tokens)
         let named = try await TransactionInspector().inspection(of: bytes, network: .preprod, chainContext: snapshot)
         let namedAsset = try #require(named.mint.first { $0.id == asset.id })

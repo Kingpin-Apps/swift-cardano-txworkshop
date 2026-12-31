@@ -22,14 +22,15 @@ public struct TokenRegistryLookup: Sendable {
     }
 
     /// What the registry knows about `assets`. Assets it does not know are
-    /// left out.
+    /// left out, and so is one whose entry is unusable: anyone can register
+    /// an entry, so a bad one must not hide the names of the others.
     public func lookup(_ assets: [AssetDetail], network: CardanoNetwork) async throws -> [TokenInfo] {
         guard let endpoint = Self.endpoint(for: network) else { return [] }
         let subjects = Set(assets.map(\.registrySubject)).sorted().compactMap { try? Subject($0) }
         guard !subjects.isEmpty else { return [] }
-        let entries = try await RegistryClient(baseURL: endpoint, session: session)
-            .batchQuery(subjects: subjects, properties: ["name", "ticker", "decimals"])
-        return entries.compactMap { entry in
+        let results = try await RegistryClient(baseURL: endpoint, session: session)
+            .batchQueryResults(subjects: subjects, properties: ["name", "ticker", "decimals"])
+        return results.entries.compactMap { entry in
             guard let subject = entry.subject?.value else { return nil }
             let info = TokenInfo(
                 subject: subject, name: entry.name?.value.value,
