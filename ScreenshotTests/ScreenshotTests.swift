@@ -27,7 +27,7 @@ final class ScreenshotTests: XCTestCase {
         }
         app.launch()
 
-        try openDocument(app)
+        openDocument(app)
         // A fresh install offers to set up a provider; the sample needs none.
         let skip = app.buttons["Skip for Now"]
         if skip.waitForExistence(timeout: 3) { skip.tap() }
@@ -81,44 +81,17 @@ final class ScreenshotTests: XCTestCase {
 
     // MARK: - Navigation
 
-    /// Opens the sample document from the launch screen's browser, looking in
-    /// Recents first and then the app's own folder.
+    /// Opens the sample document from the browser. visionOS takes neither a
+    /// tap on a folder nor a file from the test, so there the script opens it.
     @MainActor
-    private func openDocument(_ app: XCUIApplication) throws {
-        let document = app.staticTexts[Self.document]
-        // On visionOS the browser is a window of its own, where a tap at an
-        // offset misses: tap the document's cell. Elsewhere the name renames
-        // and the icon above it opens; how far above depends on the platform,
-        // so each try waits for the document to show.
-        func open() {
-            let opened = app.staticTexts["In short"].firstMatch
-            #if os(visionOS)
-            if let path = ProcessInfo.processInfo.environment["SAMPLE_DOCUMENT"] {
-                app.open(URL(fileURLWithPath: path))
-                if opened.waitForExistence(timeout: 20) { return }
-            }
-            #endif
-            for offset in [-60.0, -35.0, -20.0] where !opened.waitForExistence(timeout: offset == -60 ? 0 : 10) {
-                guard document.exists else { break }
-                document.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0)).withOffset(CGVector(dx: 0, dy: offset)).tap()
-            }
+    private func openDocument(_ app: XCUIApplication) {
+        #if os(visionOS)
+        if ProcessInfo.processInfo.environment["SCREENSHOT_OUTPUT_DIR"] != nil {
+            Snapshot.requestHostCapture(named: "open-document")
+            if app.staticTexts["In short"].firstMatch.waitForExistence(timeout: 30) { return }
         }
-        if document.waitForExistence(timeout: 10) {
-            open()
-            return
-        }
-        for place in ["Browse", "On My Apple Vision Pro", "On My iPhone", "On My iPad", "TxWorkshop"] {
-            // The app's own folder shares its name with other text on screen:
-            // tap the folder's cell, not the first label that matches.
-            let cell = app.cells.containing(.staticText, identifier: place).firstMatch
-            let item = app.buttons[place].exists ? app.buttons[place].firstMatch
-                : cell.exists ? cell : app.staticTexts[place].firstMatch
-            if item.exists { item.tap(); settle(2) }
-            if document.exists { break }
-        }
-        // The folder can take a while to list its contents.
-        XCTAssertTrue(document.waitForExistence(timeout: 30), "\(Self.document) is not in the app's Documents.")
-        open()
+        #endif
+        app.openDocument(Self.document, in: self)
     }
 
     /// Shows a section: a sidebar row on iPad and visionOS; on iPhone, back

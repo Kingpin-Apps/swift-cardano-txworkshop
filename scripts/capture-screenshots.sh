@@ -8,6 +8,7 @@
 # ".request-<name>" file in the output folder and waits for ".done-<name>".
 # This script watches for those, takes the screenshot with `simctl io` at the
 # simulator's full resolution, and answers. iPhone and iPad work the same way.
+# On visionOS the test also asks it to open the document, as "open-document".
 #
 # Usage: scripts/capture-screenshots.sh <simulator name> <file prefix>
 #   e.g. scripts/capture-screenshots.sh "Apple Vision Pro" Vision
@@ -60,13 +61,24 @@ docs="$(xcrun simctl get_app_container "$udid" "$BUNDLE_ID" data)/Documents"
 mkdir -p "$docs"
 rm -rf "$docs/Minswap Batch.txworkshop"
 cp -R "$SAMPLE" "$docs/"
+# From iOS 27.3 the browser can list the app's folder as empty: put a copy at
+# the top of the device's own storage too, once Files has made it.
+for _ in 1 2 3 4 5 6; do
+  storage=""
+  for group in "$HOME/Library/Developer/CoreSimulator/Devices/$udid/data/Containers/Shared/AppGroup"/*/; do
+    id=$(plutil -extract MCMMetadataIdentifier raw "$group.com.apple.mobile_container_manager.metadata.plist" 2>/dev/null || true)
+    [ "$id" = group.com.apple.FileProvider.LocalStorage ] && storage="${group}File Provider Storage"
+  done
+  [ -n "$storage" ] && break
+  sleep 3
+done
+[ -z "$storage" ] || ditto "$SAMPLE" "$storage/Minswap Batch.txworkshop"
 
 mkdir -p "$WORK/requests"
 rm -f "$WORK/requests"/.request-* "$WORK/requests"/.done-*
 
 echo "▶ Running"
 TEST_RUNNER_SCREENSHOT_OUTPUT_DIR="$WORK/requests" \
-TEST_RUNNER_SAMPLE_DOCUMENT="$docs/Minswap Batch.txworkshop" \
 xcodebuild test-without-building -project "$ROOT/TxWorkshop.xcodeproj" -scheme TxWorkshopScreenshots \
   -destination "id=$udid" -derivedDataPath "$WORK/derived" \
   -only-testing:TxWorkshopScreenshots/ScreenshotTests \
@@ -77,9 +89,16 @@ capture() {
   for request in "$WORK/requests"/.request-*; do
     [ -e "$request" ] || continue
     name="${request##*/.request-}"
-    xcrun simctl io "$udid" screenshot "$OUT/$PREFIX-$name.png" >/dev/null 2>&1 || true
+    # A request still being written has a temporary name.
+    case "$name" in *.sb-*) continue ;; esac
+    if [ "$name" = open-document ]; then
+      xcrun simctl openurl "$udid" "file://${docs// /%20}/Minswap%20Batch.txworkshop" || true
+    else
+      xcrun simctl io "$udid" screenshot "$OUT/$PREFIX-$name.png" >/dev/null 2>&1 || true
+    fi
     : > "$WORK/requests/.done-$name"
     rm -f "$request"
+    [ "$name" != open-document ] || continue
     echo "  saved $PREFIX-$name.png"
   done
 }
