@@ -1,4 +1,7 @@
-• Three new chain data providers: Demeter, Iagon Insight and Nexus. Add your API key in Settings › Providers.
-• The provider set-up screen fits the iPhone's width.
-• Inputs & Outputs reads properly on iPhone: an input's status and large asset amounts are no longer squeezed.
-• More reliable chain data from every provider.
+• Safer signing: before you sign, the app looks the inputs up again, so a document can't hide that it spends your funds. If it can't check, it asks you first.
+• Overview now says in one line what a transaction does, such as a transfer or a Minswap order, and lists its addresses, amounts, tokens, pools and DReps, with copy and explorer buttons.
+• Chain data is fetched when you open a transaction that has none. You can turn this off in Settings.
+• Refresh Chain Data is in the toolbar, on every page.
+• Signing keys found in older documents are kept out of the file.
+• Validation says more clearly what it could not check.
+• Many security and reliability fixes, here and in the Cardano libraries the app is built on.

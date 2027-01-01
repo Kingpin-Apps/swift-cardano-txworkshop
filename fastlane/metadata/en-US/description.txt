@@ -2,6 +2,7 @@ TxWorkshop is a workbench for Cardano transactions. Open one, see exactly what i
 
 INSPECT
 • Open a transaction by pasting it, from a file, or by fetching it with its id or an explorer link
+• One line that says what the transaction does, then everything in it
 • Inputs, outputs, assets, mints, certificates, votes and proposals, laid out plainly
 • Token names from the transaction's own metadata and the Cardano token registry
 • Scripts as readable UPLC, redeemers and datums as trees, metadata with CIP labels
