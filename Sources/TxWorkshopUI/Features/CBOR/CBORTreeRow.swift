@@ -43,7 +43,19 @@ struct CBORItemLabel: View {
     let holdsMark: Bool
     @Environment(\.dynamicTypeSize) private var typeSize
 
+    /// The row's background is a pale tint on touch platforms, so its text
+    /// keeps its own colour; iPad would turn it white on a selected row.
     var body: some View {
+        #if os(iOS)
+        row
+            .foregroundStyle(Color(uiColor: .label))
+            .environment(\.backgroundProminence, .standard)
+        #else
+        row
+        #endif
+    }
+
+    @ViewBuilder private var row: some View {
         // At accessibility sizes the parts stack so none is squeezed out.
         let layout = typeSize.isAccessibilitySize
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: TWSpacing.xs))
