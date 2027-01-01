@@ -1,3 +1,26 @@
+## v0.8.0 (2027-01-01)
+
+### Feat
+
+- **chain-data**: fetch on open and refresh from the toolbar
+- **overview**: describe the transaction in one line and list its fields
+
+### Fix
+
+- **build**: keep signing keys given as plain hex out of documents
+- **cbor**: keep the selected row readable on iPad
+- stop the Mac showing one row in place of another
+- open menu rows from anywhere on the row
+- correct the count of inputs without a UTxO
+- keep token names when one registry entry is unusable
+- say a failed submission may still have gone out
+- show why nothing was signed and shorten the unchecked inputs warning
+- **anchors**: limit downloads and refuse addresses that are not public
+- **validation**: report what was not checked and show all a signer agrees to
+- **blueprints**: identify by content and limit what untrusted types can cost
+- check inputs before signing and keep signing keys out of documents
+- report schema checks that reached a limit
+
 ## v0.7.0 (2026-12-24)
 
 ### Feat
