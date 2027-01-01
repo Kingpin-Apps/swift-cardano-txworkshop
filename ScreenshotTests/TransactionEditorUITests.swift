@@ -89,6 +89,8 @@ final class TransactionEditorUITests: XCTestCase {
         confirm.tap()
 
         sleep(1)
+        // The cleared form is shorter, so the button may be off the screen.
+        scroll(app, toReveal: reset)
         XCTAssertFalse(reset.isEnabled, "Start Over is still on with nothing to clear.")
         save("start-over")
         // At the top of the form: no notes, and no input left.
