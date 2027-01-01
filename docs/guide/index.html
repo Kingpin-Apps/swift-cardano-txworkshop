@@ -238,7 +238,7 @@
         <h3 id="keys">Signing keys</h3>
         <p>Add a recovery phrase, or a key file (<code>.skey</code>) with <strong>Choose File…</strong>, under <strong>Add a Signing Key…</strong>. They are kept in the Keychain on that device, and used only after Face ID, Touch ID, Optic ID or your passcode. Use test keys: this is a developer tool.</p>
         <p>Before anything is signed, by a stored key or a hardware wallet, the app looks the inputs up again through your provider. If they are not what the document said, it does not sign: it puts the right data in and shows what changed. If they can't be looked up, it asks whether to sign without that check.</p>
-        <p>A key file given for a value in Build is replaced by the address or hash it gives. A document is not saved while its build form holds a key file or a bech32 signing key.</p>
+        <p>A key file given for a value in Build is replaced by the address or hash it gives. Hex as long as a key is taken out where only a key hash, an id or an address belongs. A document is not saved while its build form holds a signing key the app can recognise. In a field for a 32-byte hash, a datum or a message, a key in plain hex looks like any other value and is kept, so never put one there.</p>
 
         <h3 id="hardware-wallets">Hardware wallets</h3>
         <ul>

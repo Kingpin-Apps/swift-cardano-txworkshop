@@ -57,8 +57,10 @@ Chain data comes from Blockfrost, Koios, Ogmios (optionally with Kupo), Yaci Dev
 at all (offline). The Developer ID build adds a local node and cardano-cli. API keys are kept in
 the Keychain, never in documents or settings, and on the device only unless Sync with iCloud is
 on, when they go in iCloud Keychain. Signing keys never leave the
-device, and a document is not saved while its build form holds a key file or a bech32 signing key;
-a signing key given as bare hex looks like any hash and is not recognised.
+device, and a document is not saved while its build form holds a key file, a bech32 signing key,
+or hex as long as a key where only a key hash, an id or an address belongs. A 32-byte key given as
+plain hex where a 32-byte hash or other bytes belong (an anchor or VRF key hash, an asset name, a
+datum, the message) looks like any of them and is not recognised.
 
 Chain data in a document is only what the document says. Before signing, the app looks the inputs
 up again through your provider and says so when it can't.

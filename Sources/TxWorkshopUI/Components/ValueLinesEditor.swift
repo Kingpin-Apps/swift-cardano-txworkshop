@@ -15,23 +15,27 @@ struct ValueLinesEditor: View {
     @State private var problem: String?
     /// What was done with a signing key put in the field.
     @State private var removedKey: ValueReader.WithoutSigningKeys?
+    @FocusState private var isFocused: Bool
 
     var body: some View {
         TextEditor(text: $text)
+            .focused($isFocused)
             .font(TWFont.bytesSmall)
             .frame(minHeight: 44, maxHeight: 120)
             .autocorrectionDisabled()
             .accessibilityLabel(label)
             .onAppear { text = lines.joined(separator: "\n") }
-            .onChange(of: text) { _, new in
-                if let without = ValueReader.withoutSigningKeys(new, kind: kind, network: network) {
-                    // Gone before anything can save it.
-                    removedKey = without
-                    text = without.text
-                } else {
+            .onChange(of: text) { old, new in
+                // Hex typed a digit at a time passes the length of a key, so it
+                // is judged when the field is left.
+                let isTyped = isFocused && abs(new.count - old.count) == 1
+                if !removeSigningKeys(hexKeys: !isTyped) {
                     if new != removedKey?.text { removedKey = nil }
                     lines = Self.lines(new)
                 }
+            }
+            .onChange(of: isFocused) { _, isFocused in
+                if !isFocused { removeSigningKeys(hexKeys: true) }
             }
             .onChange(of: lines) { _, lines in
                 if Self.lines(text) != lines { text = lines.joined(separator: "\n") }
@@ -72,6 +76,16 @@ struct ValueLinesEditor: View {
         if let problem {
             TWErrorText(problem)
         }
+    }
+
+    /// Takes signing keys out before anything can save them; `false` when
+    /// there are none.
+    @discardableResult
+    private func removeSigningKeys(hexKeys: Bool) -> Bool {
+        guard let without = ValueReader.withoutSigningKeys(text, kind: kind, network: network, hexKeys: hexKeys) else { return false }
+        removedKey = without
+        text = without.text
+        return true
     }
 
     static func lines(_ text: String) -> [String] {

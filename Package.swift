@@ -51,6 +51,7 @@ let package = Package(
             name: "TxWorkshopCore",
             dependencies: [
                 .product(name: "SwiftCardanoCore", package: "swift-cardano-core"),
+                .product(name: "SwiftNaCl", package: "swift-nacl"),
             ],
             resources: [.process("Resources")]
         ),

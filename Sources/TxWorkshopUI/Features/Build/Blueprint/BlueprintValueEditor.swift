@@ -264,7 +264,7 @@ struct BlueprintValueEditor: View {
     }
 
     private var bytesText: Binding<String> {
-        Binding { if case .bytes(let text) = value { text } else { "" } } set: { value = .bytes(ValueReader.withoutSigningKeys($0, kind: .keyHash, network: nil)?.text ?? $0) }
+        Binding { if case .bytes(let text) = value { text } else { "" } } set: { value = .bytes(ValueReader.withoutSigningKeys($0, kind: .keyHash, network: nil, hexKeys: false)?.text ?? $0) }
     }
 
     private var stringText: Binding<String> {

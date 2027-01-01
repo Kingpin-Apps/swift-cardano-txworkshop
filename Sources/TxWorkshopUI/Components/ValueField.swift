@@ -36,6 +36,7 @@ struct ValueField: View {
     @State private var typed: String?
     /// What was done with a signing key put in the field.
     @State private var removedKey: ValueReader.WithoutSigningKeys?
+    @FocusState private var isFocused: Bool
 
     /// The text to edit. Digits typed as Plutus data are a number, and are kept
     /// as one.
@@ -60,6 +61,7 @@ struct ValueField: View {
             HStack(alignment: .firstTextBaseline) {
                 TextField(text: editedText, axis: axis) { prompt }
                     .labelsHidden()
+                    .focused($isFocused)
                     .font(TWFont.bytesSmall)
                     .autocorrectionDisabled()
                     #if os(iOS) || os(visionOS)
@@ -86,14 +88,24 @@ struct ValueField: View {
         }
         // A file that couldn't be read says so only until the field changes:
         // a value typed or pasted after it is judged on its own.
-        .onChange(of: text) { _, new in
+        .onChange(of: text) { old, new in
             fileProblem = nil
-            guard let without = ValueReader.withoutSigningKeys(new, kind: kind, network: network) else { return }
-            // Gone before anything can save it.
-            removedKey = without
-            typed = nil
-            text = without.text
+            // Hex typed a digit at a time passes the length of a key, so it is
+            // judged when the field is left.
+            let isTyped = isFocused && abs(new.count - old.count) == 1
+            removeSigningKeys(hexKeys: !isTyped)
         }
+        .onChange(of: isFocused) { _, isFocused in
+            if !isFocused { removeSigningKeys(hexKeys: true) }
+        }
+    }
+
+    /// Takes signing keys out before anything can save them.
+    private func removeSigningKeys(hexKeys: Bool) {
+        guard let without = ValueReader.withoutSigningKeys(text, kind: kind, network: network, hexKeys: hexKeys) else { return }
+        removedKey = without
+        typed = nil
+        text = without.text
     }
 
     @ViewBuilder private var status: some View {
@@ -191,7 +203,7 @@ struct SigningKeyWarning: View {
     var body: some View {
         VStack(alignment: .leading, spacing: TWSpacing.s) {
             Label {
-                Text("The build form holds a signing key. Anyone who gets this document can use it, and the document is not saved while it is there. If you shared the document, move what the key controls to a new one.", bundle: #bundle)
+                Text("The build form holds a signing key, or hex that could be one. Anyone who gets this document can use it, and the document is not saved while it is there. If you shared the document, move what the key controls to a new one.", bundle: #bundle)
             } icon: {
                 Image(systemName: "key.slash")
             }

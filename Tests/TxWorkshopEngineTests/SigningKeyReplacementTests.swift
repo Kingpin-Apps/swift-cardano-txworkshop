@@ -1,5 +1,6 @@
 import Foundation
 import SwiftCardanoCore
+import SwiftNaCl
 import Testing
 import TxWorkshopCore
 
@@ -41,6 +42,85 @@ struct SigningKeyReplacementTests {
             try ValueReader.read(.plutusData, file: Data(Self.file("Payment").utf8), name: "payment", network: .preprod)
         }
         #expect(ValueReader.withoutSigningKeys(String(repeating: "ab", count: 28), kind: .keyHash, network: .preprod) == nil)
+    }
+
+    static let hashKinds: [ValueKind] = [
+        .address, .stakeAddress, .pool, .drep, .drepKeyHash, .committeeHotKeyHash, .committeeColdKeyHash, .keyHash, .policyID,
+    ]
+
+    @Test("Hex as long as a key is removed where no such value belongs", arguments: hashKinds)
+    func hexRemoved(_ kind: ValueKind) throws {
+        for key in [Self.secret, "0x" + Self.secret, "5820" + Self.secret, String(repeating: "11", count: 128), " \(Self.secret)\n"] {
+            let without = try #require(ValueReader.withoutSigningKeys(key, kind: kind, network: .preprod))
+            #expect(without.text.isEmpty && !without.isReplaced)
+            #expect(!without.note.contains("1111"))
+            #expect(throws: ValueReadError.self) { try ValueReader.read(kind, text: key, network: .preprod) }
+            // While it is typed, and where any bytes are a value, it stays.
+            #expect(ValueReader.withoutSigningKeys(key, kind: kind, network: .preprod, hexKeys: false) == nil)
+        }
+        // Among other lines, and broken over two.
+        let hash = String(repeating: "ab", count: 28)
+        #expect(ValueReader.withoutSigningKeys("\(hash)\n\(Self.secret)\n\(hash)", kind: kind, network: .preprod)?.text == "\(hash)\n\(hash)")
+        #expect(ValueReader.withoutSigningKeys(Self.secret.prefix(30) + "\n" + Self.secret.dropFirst(30), kind: kind, network: .preprod)?.text == "")
+        #expect(ValueReader.withoutSigningKeys("\(hash)\n\(hash)\n\(hash)\n\(hash)", kind: kind, network: .preprod) == nil)
+    }
+
+    @Test("Hex as long as a key is kept where a hash or other bytes belong", arguments: [
+        ValueKind.vrfKeyHash, .anchorHash, .assetName, .plutusData, .transactionInput, .govActionID,
+    ])
+    func hexKept(_ kind: ValueKind) {
+        #expect(ValueReader.withoutSigningKeys(Self.secret, kind: kind, network: .preprod) == nil)
+    }
+
+    @Test("A pool's public key in hex becomes its id, and a signing key in hex gives none")
+    func poolHex() throws {
+        let key = try SwiftNaCl.SigningKey(seed: Data(repeating: 0x11, count: 32)).verifyKey.bytes
+        let without = try #require(ValueReader.withoutSigningKeys(key.hex, kind: .pool, network: .preprod))
+        #expect(without.isReplaced && without.text.hasPrefix("pool1"))
+        #expect(without.text == (try ValueReader.read(.pool, text: key.hex, network: .preprod).value))
+        // Most of them: a few pass for a public key, and none is kept.
+        var refused = 0
+        for byte in UInt8(0)..<200 {
+            let seed = ValueReader.blake2b(Data([byte]), size: 32)
+            if (try? ValueReader.read(.pool, text: seed.hex, network: .preprod)) == nil { refused += 1 }
+            #expect(ValueReader.withoutSigningKeys(seed.hex, kind: .pool, network: .preprod)?.text.contains(seed.hex) == false)
+            let publicKey = try SwiftNaCl.SigningKey(seed: seed).verifyKey.bytes
+            #expect(!SigningKeyHex.couldBeKey(publicKey.hex, allowsPublicKey: true))
+        }
+        #expect(refused > 170)
+    }
+
+    @Test("A key that carries its public key is removed from any field")
+    func provenHex() throws {
+        let seed = Data(repeating: 0x11, count: 32)
+        let key = (seed + (try SwiftNaCl.SigningKey(seed: seed).verifyKey.bytes)).hex
+        for kind in [ValueKind?.none, .vrfKeyHash, .plutusData, .keyHash, .assetName] {
+            let without = try #require(ValueReader.withoutSigningKeys("5840" + key, kind: kind, network: .preprod, hexKeys: false))
+            #expect(without.text.isEmpty && !without.isReplaced)
+        }
+        #expect(throws: ValueReadError.self) { try ValueReader.read(.plutusData, text: "5840" + key, network: .preprod) }
+    }
+
+    @Test("Removing signing keys takes hex keys out of hash fields and leaves other bytes")
+    func hexRecipe() throws {
+        let key = Self.secret
+        let form = BlueprintForm(blueprint: "b", validator: "v", value: .bytes(key))
+        let recipe = BuildRecipe(
+            sourceAddresses: [key],
+            outputs: [OutputDraft(address: key, assets: [AssetDraft(policyID: key, assetNameHex: key)], datum: .hash(key), datumForm: form)],
+            changeAddress: key, requiredSigners: [key, String(repeating: "ab", count: 28)],
+            certificates: [CertificateItem(certificate: .registerDRep(keyHash: key, anchorURL: "", anchorHash: key))],
+            votes: [VoteDraft(voterID: key, action: "", anchorURL: "", anchorHash: key)]
+        )
+        #expect(recipe.holdsSigningKey)
+        let cleaned = recipe.removingSigningKeys(network: .preprod)
+        #expect(!cleaned.holdsSigningKey)
+        #expect(cleaned.sourceAddresses.isEmpty && cleaned.changeAddress.isEmpty && cleaned.outputs[0].address.isEmpty)
+        #expect(cleaned.outputs[0].assets[0].policyID.isEmpty && cleaned.votes[0].voterID.isEmpty)
+        #expect(cleaned.requiredSigners == [String(repeating: "ab", count: 28)])
+        // These take a hash or any bytes.
+        #expect(cleaned.outputs[0].assets[0].assetNameHex == key && cleaned.outputs[0].datum == .hash(key) && cleaned.outputs[0].datumForm == form)
+        #expect(cleaned.certificates[0].certificate == .registerDRep(keyHash: "", anchorURL: "", anchorHash: key))
     }
 
     @Test("Removing signing keys clears every field of a recipe, and keeps the rest")

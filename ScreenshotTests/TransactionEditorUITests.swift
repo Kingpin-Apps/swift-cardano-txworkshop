@@ -101,6 +101,42 @@ final class TransactionEditorUITests: XCTestCase {
         XCTAssertFalse(app.buttons["utxoChoice-\(Self.spent)"].exists, "The form still lists the input.")
     }
 
+    /// Hex as long as a signing key, typed where a key hash or an address
+    /// belongs, is gone once the field is left, and the field says why.
+    @MainActor
+    func testHexKeyIsNotKeptInTheForm() throws {
+        let app = launch()
+        app.openDocument("Edit Me", in: self)
+        go(to: "Build", in: app)
+        let key = (0..<32).map { _ in String(format: "%02x", UInt8.random(in: 0x80...0xff)) }.joined()
+        let note = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'That could be a signing key'")).firstMatch
+
+        // Return leaves the field and puts the keyboard away.
+        let address = app.textFields["Change address (first source address if empty)"].firstMatch
+        scroll(app, toReveal: address)
+        focus(address)
+        address.typeText(key + "\n")
+        XCTAssertTrue(note.waitForExistence(timeout: 5), "The change address does not say the key was removed.")
+        XCTAssertFalse((address.value as? String ?? "").contains(key.prefix(16)), "The change address still holds the key.")
+        save("hex-key-address")
+        address.tap()
+        address.typeText("a\n")
+        XCTAssertTrue(note.waitForNonExistence(timeout: 5), "The note outlived the next value.")
+
+        // The message, just above the signers, takes the keyboard from them.
+        let signers = app.textViews["Required signers, one per line"].firstMatch
+        let message = app.textViews["Message"].firstMatch
+        scroll(app, toReveal: signers)
+        focus(signers)
+        signers.typeText(key)
+        XCTAssertTrue(message.isHittable, "The message is not beside the signers.")
+        focus(message)
+        XCTAssertTrue(note.waitForExistence(timeout: 5), "Required signers do not say the key was removed.")
+        XCTAssertFalse((signers.value as? String ?? "").contains(key.prefix(16)), "Required signers still hold the key.")
+        save("hex-key-signers")
+        XCTAssertFalse(app.buttons["removeSigningKeys"].exists, "The form still holds a key.")
+    }
+
     @MainActor
     func testConfirmedSubmissionLinksToTheExplorer() throws {
         let app = launch()

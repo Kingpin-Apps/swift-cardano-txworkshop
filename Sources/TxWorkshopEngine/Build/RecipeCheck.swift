@@ -118,7 +118,7 @@ private struct Checker {
     mutating func recipe(_ r: BuildRecipe) {
         blueprints = r.blueprints
         if r.holdsSigningKey {
-            add("Recipe", "Signing key", "A value here is a signing key. Choose Remove Signing Keys: whoever opens the document could use it.")
+            add("Recipe", "Signing key", "A value here is a signing key, or could be one. Choose Remove Signing Keys: whoever opens the document could use it.")
         }
         total(r.outputs.compactMap(\.lovelace) + [r.feeBuffer ?? 0, r.donation ?? 0], "Outputs", "Lovelace")
         total(r.withdrawals.map(\.lovelace), "Withdrawals", "Lovelace")

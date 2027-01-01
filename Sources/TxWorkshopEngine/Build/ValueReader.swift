@@ -296,7 +296,11 @@ public enum ValueReader {
         if let bytes = hexBytes(text) {
             switch bytes.count {
             case 28: return try poolValue(PoolKeyHash(payload: bytes), form: "Pool id (hex)")
-            case 32, 64: return try poolValue(PoolKeyHash(payload: keyHash(bytes.prefix(32)).payload), form: "Pool, from its cold key (hex)")
+            case 32, 64:
+                guard !SigningKeyHex.couldBeKey(text, allowsPublicKey: true) else {
+                    throw ValueReadError("That is not a public key. If it is a signing key, give the pool's id or its cold verification key.")
+                }
+                return try poolValue(PoolKeyHash(payload: keyHash(bytes.prefix(32)).payload), form: "Pool, from its cold key (hex)")
             default: break
             }
         }

@@ -16,8 +16,16 @@ extension ValueReader {
     /// `text` with each signing key in it replaced by the value of `kind` it
     /// gives (an address, a key hash…); `nil` when it holds none. Pass a `nil`
     /// kind for text no key gives a value for.
-    public static func withoutSigningKeys(_ text: String, kind: ValueKind?, network: CardanoNetwork?) -> WithoutSigningKeys? {
-        guard SigningKeyText.isPresent(in: text) else { return nil }
+    ///
+    /// Hex as long as a key is taken out too where `kind` has no value of that
+    /// length. Pass `false` for `hexKeys` where any bytes are a value, or
+    /// while hex is being typed and passes that length on its way.
+    public static func withoutSigningKeys(
+        _ text: String, kind: ValueKind?, network: CardanoNetwork?, hexKeys: Bool = true
+    ) -> WithoutSigningKeys? {
+        guard SigningKeyText.isPresent(in: text) else {
+            return hexKeys ? kind.flatMap { withoutHexKeys(text, kind: $0) } : nil
+        }
         var result = ""
         var end = text.startIndex
         var form: String?
@@ -41,16 +49,58 @@ extension ValueReader {
             result.removeSubrange(range)
             reason = "Give the verification key, its hash or an address instead."
         }
+        for range in SigningKeyHex.provenKeys(in: result).reversed() {
+            result.removeSubrange(range)
+            reason = "Give the verification key, its hash or an address instead."
+        }
         // A key cut short, or quoted inside other text.
         if SigningKeyText.isPresent(in: result) {
             result = ""
             reason = reason ?? "Give the verification key, its hash or an address instead."
+        }
+        if hexKeys, let kind, let without = withoutHexKeys(result, kind: kind) {
+            result = without.text
+            if !without.isReplaced { reason = reason ?? "Give the verification key, its hash or an address instead." }
         }
         result = result.trimmingCharacters(in: .whitespacesAndNewlines)
         if let reason {
             return WithoutSigningKeys(text: result, note: "That was a signing key, so it was removed and not kept. \(reason)", isReplaced: false)
         }
         return WithoutSigningKeys(text: result, note: "\(form ?? "Its public value"). The signing key was not kept.", isReplaced: true)
+    }
+
+    /// `text`, one value a line, without the lines that are hex as long as a
+    /// key. A pool's public cold key becomes the pool's id, which also keeps
+    /// out the few signing keys that pass for a public one.
+    private static func withoutHexKeys(_ text: String, kind: ValueKind) -> WithoutSigningKeys? {
+        let allowsAddress: Bool
+        switch kind {
+        case .address, .stakeAddress, .keyHash: allowsAddress = true
+        case .pool, .drep, .drepKeyHash, .committeeHotKeyHash, .committeeColdKeyHash, .policyID: allowsAddress = false
+        // A 32-byte hash or other bytes belong in these.
+        case .vrfKeyHash, .govActionID, .anchorHash, .assetName, .plutusData, .plutusScript, .nativeScript, .transactionInput: return nil
+        }
+        var form: String?
+        var isRemoved = false
+        var kept: [String] = []
+        // One key may be broken over the lines.
+        let values = SigningKeyHex.couldBeKey(text, allowsAddress: allowsAddress) ? [text] : text.components(separatedBy: .newlines)
+        for value in values {
+            guard SigningKeyHex.couldBeKey(value, allowsAddress: allowsAddress) else { kept.append(value); continue }
+            if kind == .pool, let read = try? pool(value.filter { !$0.isWhitespace }) {
+                kept.append(read.value)
+                form = read.form
+            } else {
+                isRemoved = true
+            }
+        }
+        let result = kept.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
+        if isRemoved {
+            let instead = kind == .policyID
+                ? "A policy id is 56 hex characters." : "Give the key's hash, its verification key file or an address or id instead."
+            return WithoutSigningKeys(text: result, note: "That could be a signing key, so it was removed and not kept. \(instead)", isReplaced: false)
+        }
+        return form.map { WithoutSigningKeys(text: result, note: $0, isReplaced: true) }
     }
 
     /// The outermost `{…}` spans of `text`, ignoring braces in strings.
@@ -88,8 +138,8 @@ extension BuildRecipe {
     public func removingSigningKeys(network: CardanoNetwork?) -> BuildRecipe {
         guard holdsSigningKey else { return self }
         var r = self
-        func clean(_ text: inout String, _ kind: ValueKind? = nil) {
-            if let without = ValueReader.withoutSigningKeys(text, kind: kind, network: network) { text = without.text }
+        func clean(_ text: inout String, _ kind: ValueKind? = nil, hexKeys: Bool = true) {
+            if let without = ValueReader.withoutSigningKeys(text, kind: kind, network: network, hexKeys: hexKeys) { text = without.text }
         }
         func clean(_ lines: inout [String], _ kind: ValueKind? = nil) {
             for index in lines.indices { clean(&lines[index], kind) }
@@ -102,7 +152,7 @@ extension BuildRecipe {
         func clean(_ value: BlueprintValue) -> BlueprintValue {
             switch value {
             case .integer(var text): clean(&text); return .integer(text)
-            case .bytes(var text): clean(&text, .keyHash); return .bytes(text)
+            case .bytes(var text): clean(&text, .keyHash, hexKeys: false); return .bytes(text)
             case .data(var text): clean(&text); return .data(text)
             case .text(var text): clean(&text); return .text(text)
             case .list(let items): return .list(items.map(clean))
@@ -138,7 +188,7 @@ extension BuildRecipe {
         for i in r.outputs.indices {
             clean(&r.outputs[i].address, .address)
             for j in r.outputs[i].assets.indices {
-                clean(&r.outputs[i].assets[j].policyID)
+                clean(&r.outputs[i].assets[j].policyID, .policyID)
                 clean(&r.outputs[i].assets[j].assetNameHex)
             }
             switch r.outputs[i].datum {
@@ -153,7 +203,7 @@ extension BuildRecipe {
         for i in r.mints.indices {
             r.mints[i].script = clean(r.mints[i].script)
             for j in r.mints[i].assets.indices {
-                clean(&r.mints[i].assets[j].policyID)
+                clean(&r.mints[i].assets[j].policyID, .policyID)
                 clean(&r.mints[i].assets[j].assetNameHex)
             }
             clean(&r.mints[i].redeemer)

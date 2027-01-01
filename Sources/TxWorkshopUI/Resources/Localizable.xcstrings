@@ -2799,7 +2799,7 @@
     "The build form describes another transaction, so it was not used. These differ: %@." : {
 
     },
-    "The build form holds a signing key. Anyone who gets this document can use it, and the document is not saved while it is there. If you shared the document, move what the key controls to a new one." : {
+    "The build form holds a signing key, or hex that could be one. Anyone who gets this document can use it, and the document is not saved while it is there. If you shared the document, move what the key controls to a new one." : {
 
     },
     "The data to build with is not what this form shows. Use the form's values, or enter it as raw data to see what it is." : {
