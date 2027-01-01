@@ -7,6 +7,11 @@ struct TransactionOverview: View {
     let document: TxWorkshopDocument
     let inspection: LoadState<TransactionInspection>
 
+    private func isLookedUp(_ inspection: TransactionInspection) -> Bool {
+        document.fetched.fetchedInputs(among: document.knownUTxOs, network: document.content.network)
+            .isSuperset(of: inspection.inputs.map(\.id))
+    }
+
     var body: some View {
         Form {
             switch inspection {
@@ -22,9 +27,9 @@ struct TransactionOverview: View {
                     .labelStyle(.status(TWColor.failure))
                 }
             case .loaded(let inspection):
-                InShortSection(inspection: inspection)
+                InShortSection(inspection: inspection, isLookedUp: isLookedUp(inspection))
                 Section {
-                    SummaryRows(summary: inspection.summary)
+                    SummaryRows(inspection: inspection)
                 } header: {
                     Text("Transaction", bundle: #bundle)
                 }

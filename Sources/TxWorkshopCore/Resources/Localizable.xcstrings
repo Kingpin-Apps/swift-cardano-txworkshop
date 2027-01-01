@@ -17,6 +17,9 @@
     "Blockfrost" : {
 
     },
+    "Blockfrost (closing)" : {
+
+    },
     "cardano-cli" : {
 
     },
@@ -29,7 +32,13 @@
     "Dark" : {
 
     },
+    "Demeter" : {
+
+    },
     "Give the provider a name." : {
+
+    },
+    "Iagon Insight" : {
 
     },
     "Koios" : {
@@ -42,6 +51,9 @@
 
     },
     "Mainnet" : {
+
+    },
+    "Nexus" : {
 
     },
     "Offline" : {

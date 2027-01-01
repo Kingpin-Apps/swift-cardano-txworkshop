@@ -85,6 +85,7 @@ struct CIP21Section: View {
                     }
                 } icon: {
                     Image(systemName: finding.fixable ? "wrench.and.screwdriver" : "xmark.octagon")
+                        .accessibilityLabel(finding.fixable ? Text("A rebuild fixes this", bundle: #bundle) : Text("Error", bundle: #bundle))
                 }
                 .labelStyle(.status(finding.fixable ? TWColor.warning : TWColor.failure))
             }

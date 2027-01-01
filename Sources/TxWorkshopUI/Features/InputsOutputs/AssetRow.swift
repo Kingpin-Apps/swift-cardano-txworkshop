@@ -46,7 +46,7 @@ struct AssetRow: View {
 
     private var names: some View {
         VStack(alignment: .leading, spacing: TWSpacing.xxs) {
-            Text(verbatim: title)
+            Text(verbatim: asset.title)
                 .lineLimit(1)
                 .truncationMode(.middle)
             if let caption {
@@ -71,15 +71,11 @@ struct AssetRow: View {
     }
 
     private var amount: some View {
-        quantity
+        Text(verbatim: asset.quantityText)
             .font(TWFont.figure)
             .lineLimit(1)
             .minimumScaleFactor(0.75)
             .foregroundStyle(asset.quantityValue < 0 ? TWColor.failure : Color.primary)
-    }
-
-    private var title: String {
-        asset.displayName ?? asset.assetName ?? (asset.assetNameHex.isEmpty ? "—" : asset.assetNameHex)
     }
 
     /// Where the name came from, and what a CIP-67 label says the asset is.
@@ -97,17 +93,6 @@ struct AssetRow: View {
         return parts.isEmpty ? nil : AttributedString(parts.joined(separator: " · "))
     }
 
-    @ViewBuilder private var quantity: some View {
-        let ticker = asset.ticker.map { " \($0)" } ?? ""
-        if let decimals = asset.decimals, decimals > 0 {
-            let quantity = asset.quantityValue
-            let value = Decimal(sign: quantity < 0 ? .minus : .plus, exponent: -decimals, significand: quantity.magnitude)
-            Text("\(value, format: .number.precision(.fractionLength(decimals)))\(ticker)", bundle: #bundle)
-        } else {
-            Text("\(asset.quantityValue, format: .number)\(ticker)", bundle: #bundle)
-        }
-    }
-
     /// What CIP-68 says an asset with this CIP-67 label is.
     static func meaning(ofLabel label: Int) -> String {
         switch label {
@@ -117,5 +102,20 @@ struct AssetRow: View {
         case 444: String(localized: "Rich fungible token (CIP-68)", bundle: #bundle)
         default: String(localized: "CIP-67 label \(label)", bundle: #bundle)
         }
+    }
+}
+
+extension AssetDetail {
+    /// The asset's readable name, or its name in hex.
+    var title: String {
+        displayName ?? assetName ?? (assetNameHex.isEmpty ? "—" : assetNameHex)
+    }
+
+    /// The quantity with the decimals and ticker its registry entry gives.
+    var quantityText: String {
+        let ticker = ticker.map { " \($0)" } ?? ""
+        guard let decimals, decimals > 0 else { return quantityValue.formatted(.number) + ticker }
+        let value = Decimal(sign: quantityValue < 0 ? .minus : .plus, exponent: -decimals, significand: quantityValue.magnitude)
+        return value.formatted(.number.precision(.fractionLength(decimals))) + ticker
     }
 }

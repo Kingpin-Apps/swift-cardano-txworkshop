@@ -49,7 +49,7 @@ struct SignaturesSection: View {
             }
             if !needed.unresolvedInputs.isEmpty {
                 Label {
-                    Text(AttributedString(localized: "^[\(needed.unresolvedInputs.count) input](inflect: true) not looked up, so their signers are not listed. Fetch chain data in Validate.", bundle: #bundle))
+                    Text(AttributedString(localized: "^[\(needed.unresolvedInputs.count) input](inflect: true) not looked up, so some signers may be missing from this list. Fetch chain data in Validate.", bundle: #bundle))
                 } icon: {
                     Image(systemName: "exclamationmark.triangle")
                 }
