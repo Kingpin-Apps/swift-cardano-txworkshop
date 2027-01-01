@@ -15,6 +15,7 @@ public struct SettingsView: View {
                 Form {
                     AppearanceSection()
                     ExplorerSection()
+                    ChainDataOnOpenSection()
                     ICloudSyncSection()
                 }
                     .formStyle(.grouped)
@@ -57,6 +58,7 @@ public struct SettingsView: View {
                 AppearanceSection()
                 #endif
                 ExplorerSection()
+                ChainDataOnOpenSection()
                 ICloudSyncSection()
                 Section {
                     NavigationLink {

@@ -10,6 +10,8 @@ import TxWorkshopEngine
 @Observable
 final class WorkshopSession {
     var selection: WorkshopSection? = .overview
+    /// The window's fetching of chain data.
+    let chainData = ChainDataRefresh()
     /// What reading the transaction into the Build form did not carry over
     /// as it was, shown on Build until dismissed.
     var importNotes: [RecipeImporter.ImportNote] = []

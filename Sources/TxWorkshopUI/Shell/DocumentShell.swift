@@ -18,6 +18,8 @@ struct DocumentShell: View {
     @State private var labelled: (source: TransactionInspection, result: TransactionInspection)?
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(BlueprintLibrary.self) private var library
+    @Environment(ProviderSettingsStore.self) private var providers
+    @AppStorage(ChainDataRefresh.onOpenKey) private var fetchesOnOpen = true
 
     var body: some View {
         @Bindable var session = session
@@ -77,6 +79,12 @@ struct DocumentShell: View {
         .modifier(ProviderOnboardingPresenter())
         .task(id: currentKey) {
             await inspect()
+        }
+        .task(id: ChainDataRefresh.Trigger(
+            isOn: fetchesOnOpen, transaction: document.content.transaction, network: document.content.network,
+            provider: ChainDataFetch.provider(for: document, in: providers)
+        )) {
+            if fetchesOnOpen { await session.chainData.fetchIfNone(document, providers: providers) }
         }
         .task(id: LabelKey(inspection: inspection.value, blueprints: blueprintSources.map(\.id) + (document.content.recipe.map { BlueprintCatalog.appliedScripts(in: $0).keys.sorted() } ?? []))) {
             guard let value = inspection.value else { labelled = nil; return }

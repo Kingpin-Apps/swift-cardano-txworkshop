@@ -9,12 +9,13 @@ struct ChainDataView: View {
     let document: TxWorkshopDocument
     @Environment(ProviderSettingsStore.self) private var providers
     @Environment(\.undoManager) private var undoManager
-    @State private var isFetching = false
-    @State private var problem: String?
+    @Environment(WorkshopSession.self) private var session
     @State private var isEnteringByHand = false
     @State private var requirements: TransactionValidation.Requirements?
     @State private var showsAllParameters = false
 
+    private var isFetching: Bool { session.chainData.isFetching }
+    private var problem: String? { session.chainData.problem }
     private var provider: ProviderConfiguration? { ChainDataFetch.provider(for: document, in: providers) }
     private var summary: ChainSummary? { document.content.chainContext.map(ChainSummary.init) }
 
@@ -184,15 +185,6 @@ struct ChainDataView: View {
     }
 
     private func fetch() {
-        isFetching = true
-        problem = nil
-        Task {
-            defer { isFetching = false }
-            do {
-                try await ChainDataFetch.run(document: document, providers: providers, undoManager: undoManager)
-            } catch {
-                problem = String(describing: error)
-            }
-        }
+        Task { await session.chainData.refresh(document, providers: providers, undoManager: undoManager) }
     }
 }

@@ -28,17 +28,31 @@ enum ChainDataFetch {
         document.content.network.flatMap { providers.selectedProvider(for: $0) }
     }
 
-    static func run(document: TxWorkshopDocument, providers: ProviderSettingsStore, undoManager: UndoManager?) async throws {
+    /// Asks a provider for what a transaction needs, or without one for the
+    /// chain alone, keeping what only the last snapshot has.
+    typealias Fetch = @Sendable (Data?, ProviderConfiguration, String?, ChainContextSnapshot?) async throws -> ChainContextSnapshot
+
+    static let live: Fetch = { transaction, provider, apiKey, previous in
+        if let transaction {
+            try await ChainDataFetcher().fetch(transaction: transaction, provider: provider, apiKey: apiKey, keeping: previous)
+        } else {
+            try await ChainDataFetcher().fetchChain(provider: provider, apiKey: apiKey, keeping: previous)
+        }
+    }
+
+    /// With `onlyIfNone`, chain data the document was given meanwhile is kept
+    /// and what came is not used.
+    static func run(
+        document: TxWorkshopDocument, providers: ProviderSettingsStore, undoManager: UndoManager?, onlyIfNone: Bool = false,
+        using fetch: Fetch = live
+    ) async throws {
         guard let network = document.content.network else { throw FetchError.noNetwork }
         guard let provider = providers.selectedProvider(for: network) else { throw FetchError.noProvider(network) }
         let apiKey = providers.apiKey(for: provider)
         let previous = document.content.chainContext
         let transaction = document.content.transaction
-        let snapshot = if let bytes = transaction {
-            try await ChainDataFetcher().fetch(transaction: bytes, provider: provider, apiKey: apiKey, keeping: previous)
-        } else {
-            try await ChainDataFetcher().fetchChain(provider: provider, apiKey: apiKey, keeping: previous)
-        }
+        let snapshot = try await fetch(transaction, provider, apiKey, previous)
+        if onlyIfNone, document.content.chainContext != nil { return }
         guard document.content.transaction == transaction, document.content.network == network else { throw FetchError.documentChanged }
         if transaction != nil {
             document.fetched.record(fetched: snapshot, network: network)

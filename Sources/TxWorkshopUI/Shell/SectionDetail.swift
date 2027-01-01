@@ -33,10 +33,16 @@ struct SectionDetail: View {
                 ToolbarItem {
                     NetworkToolbarMenu(document: document)
                 }
+                .staysVisible()
+                ToolbarItem {
+                    RefreshChainDataButton(document: document)
+                }
+                .staysVisible(.next)
                 if let transaction = document.content.transaction {
                     ToolbarItem {
                         ExportShareMenu(document: document, transaction: transaction, inspection: inspection.value)
                     }
+                    .staysVisible()
                     if inspection.value != nil {
                         ToolbarItem {
                             Button {
@@ -176,5 +182,22 @@ struct SectionDetail: View {
                 defaultEra: SchemaCheck.defaultEra(possibleEras: inspection.value?.summary.possibleEras ?? "")
             )
         }
+    }
+}
+
+/// Which toolbar items stay when a narrow screen has no room for all.
+private enum ToolbarRank {
+    case first, next
+}
+
+extension ToolbarContent {
+    /// Keeps the item in the toolbar longer than those without a rank, which
+    /// go to its More menu first. visionOS has room, and no such order.
+    fileprivate func staysVisible(_ rank: ToolbarRank = .first) -> some ToolbarContent {
+        #if os(visionOS)
+        self
+        #else
+        visibilityPriority(rank == .first ? .high : ToolbarItemVisibilityPriority(higherThan: .automatic))
+        #endif
     }
 }
