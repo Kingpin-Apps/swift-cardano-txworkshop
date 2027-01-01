@@ -100,7 +100,7 @@
         </ul>
         <p>To load another transaction into the same document, choose <strong>Replace Transaction…</strong> in the toolbar, on any section: it offers the same three ways. Replacing can be undone, and signatures recorded for the old transaction that the new one doesn't carry are dropped.</p>
         <figure class="shot">
-          <a href="../screenshots/mac-01-overview.webp"><img src="../screenshots/mac-01-overview.webp" width="1600" height="1001" loading="lazy" alt="A transaction's Overview on the Mac: what it does in short, its id, fee, inputs, outputs, era and validity window"></a>
+          <a href="../screenshots/mac-01-overview.webp"><img src="../screenshots/mac-01-overview.webp" width="1600" height="1000" loading="lazy" alt="A transaction's Overview on the Mac: what it does in short, its id, fee, inputs, outputs, era and validity window"></a>
           <figcaption>Overview, on the Mac.</figcaption>
         </figure>
 
@@ -126,15 +126,15 @@
         <p><strong>Sync with iCloud</strong>, in Settings, keeps your providers, their API keys and your block explorer the same on your iPhone, iPad, Mac and Apple Vision Pro. It is off until you turn it on. Turning it on joins each device's providers with the others'; it never replaces them. API keys then go in iCloud Keychain, end-to-end encrypted; signing keys never leave the device. The App Store versions and the Mac download sync with each other. A local node or cardano-cli stays on its Mac.</p>
 
         <h3 id="chain-data">Chain data</h3>
-        <p>Validating, debugging and building need the protocol parameters and the UTxOs a transaction spends. <strong>Chain Data</strong>, at the top of the work sections, fetches them from the document's provider: the tip slot, epoch, era and protocol version; the fees, size and execution limits, prices, deposits and cost models; and whether each input's UTxO is there. Without a transaction it fetches the chain alone. <strong>Enter by Hand…</strong> takes the parameters and UTxOs as JSON or CBOR, for a network no provider reaches. What is fetched is saved in the document, so the work stays repeatable offline. Chain data that came with a document is marked <strong>From the document</strong> until you fetch it yourself: whoever made the document could have written anything there. Changing the network clears it. When the debugger or a trace can't run for want of it, <strong>Fetch Chain Data</strong> is offered there, and they try again.</p>
+        <p>Validating, debugging and building need the protocol parameters and the UTxOs a transaction spends. Opening a document that holds a transaction and no chain data yet fetches them; you can turn that off in Settings. <strong>Refresh Chain Data</strong>, in the toolbar, fetches them again from any section. <strong>Chain Data</strong>, at the top of the work sections, shows what was fetched from the document's provider: the tip slot, epoch, era and protocol version; the fees, size and execution limits, prices, deposits and cost models; and whether each input's UTxO is there. Without a transaction it fetches the chain alone. <strong>Enter by Hand…</strong> takes the parameters and UTxOs as JSON or CBOR, for a network no provider reaches. What is fetched is saved in the document, so the work stays repeatable offline. Chain data that came with a document is marked <strong>From the document</strong> until you fetch it yourself: whoever made the document could have written anything there. Changing the network clears it. When the debugger or a trace can't run for want of it, <strong>Fetch Chain Data</strong> is offered there, and they try again.</p>
 
         <h2 id="inspecting">Inspecting</h2>
-        <p>The sidebar splits the transaction into Overview, Inputs &amp; Outputs, Certificates &amp; Governance, Scripts &amp; Datums, Metadata, CBOR and CDDL. Each field's label sits above its value. Addresses, transaction ids, key hashes and other hashes each have a copy button beside them, next to the button that opens them in your block explorer.</p>
+        <p>The sidebar splits the transaction into Overview, Inputs &amp; Outputs, Certificates &amp; Governance, Scripts &amp; Datums, Metadata, CBOR and CDDL. Overview starts with one line that says what the transaction does, such as a transfer or a Minswap withdraw order, then lists what it holds: inputs, outputs, tokens, certificates, votes and the rest. Each field's label sits above its value. Addresses, transaction ids, key hashes and other hashes each have a copy button beside them, next to the button that opens them in your block explorer.</p>
 
         <h3 id="inputs-outputs">Inputs and outputs</h3>
         <p><strong>Look Up Inputs &amp; Names</strong> on Inputs &amp; Outputs fetches what each input spends, with token names, and saves it in the document so it works offline later.</p>
         <figure class="shot">
-          <a href="../screenshots/mac-02-inputs.webp"><img src="../screenshots/mac-02-inputs.webp" width="1600" height="1001" loading="lazy" alt="Inputs and Outputs on the Mac: the looked-up inputs, reference inputs and collateral, each with its value"></a>
+          <a href="../screenshots/mac-02-inputs.webp"><img src="../screenshots/mac-02-inputs.webp" width="1600" height="1000" loading="lazy" alt="Inputs and Outputs on the Mac: the looked-up inputs, reference inputs and collateral, each with its value"></a>
           <figcaption>Inputs &amp; Outputs.</figcaption>
         </figure>
 
@@ -145,7 +145,7 @@
         <p><strong>CBOR</strong> ties every item of the transaction to its bytes and names each field. Encoding that isn't canonical is flagged. <strong>CDDL</strong> checks any item against the ledger's schema for its era.</p>
         <p>To change the bytes themselves, choose <strong>Edit All Bytes…</strong>, or select an item and choose <strong>Edit Selected Bytes…</strong>, and type hex. It says before you apply whether the bytes still decode, and where decoding would stop. Bytes in the transaction body are part of its id: changing them makes a new id, and the signatures already there no longer match. Undo takes the change back.</p>
         <figure class="shot">
-          <a href="../screenshots/mac-05-cbor.webp"><img src="../screenshots/mac-05-cbor.webp" width="1600" height="1001" loading="lazy" alt="The CBOR section on the Mac: the decoded tree beside the hex bytes, each item named"></a>
+          <a href="../screenshots/mac-05-cbor.webp"><img src="../screenshots/mac-05-cbor.webp" width="1600" height="1000" loading="lazy" alt="The CBOR section on the Mac: the decoded tree beside the hex bytes, each item named"></a>
           <figcaption>CBOR, each item tied to its bytes.</figcaption>
         </figure>
 
@@ -167,7 +167,7 @@
         <h2 id="validating">Validating</h2>
         <p><strong>Validate</strong> runs the ledger's Phase 1 rules and evaluates Plutus scripts, offline, from the document's chain data. You get each problem with its cause, the budget each redeemer used, a step-by-step script trace, and what-if runs with changed data. The ledger charges for the signed transaction, signatures included, so an unsigned one is also checked as it will be once every key it needs has signed: a fee that covers the unsigned bytes but not the signed ones is reported before you sign, since signing cannot fix it. When something needed is missing from the chain data, such as an input's UTxO, a pool's or account's state, or the protocol parameters, or a script stops at a limit of the app, the verdict is <em>Not fully checked</em>, with each thing that was not checked: never <em>Valid</em>.</p>
         <figure class="shot">
-          <a href="../screenshots/mac-03-validate.webp"><img src="../screenshots/mac-03-validate.webp" width="1600" height="1001" loading="lazy" alt="Validate on the Mac: the result, and the memory and steps each redeemer's script used"></a>
+          <a href="../screenshots/mac-03-validate.webp"><img src="../screenshots/mac-03-validate.webp" width="1600" height="1000" loading="lazy" alt="Validate on the Mac: the result, and the memory and steps each redeemer's script used"></a>
           <figcaption>Validate, with each script's budget.</figcaption>
         </figure>
         <p>After a run, <strong>Export Report</strong> saves it as Markdown or JSON. On the Mac, <strong>Batch Validate a Folder…</strong>, in Validate's toolbar, checks every transaction file in a folder against the document's network, each with its verdict and its count of errors, warnings and things not checked, and <strong>Export Summary…</strong> saves the lot as Markdown.</p>
@@ -182,7 +182,7 @@
           <li><strong>Edit Redeemer</strong> runs the script again with a different redeemer, as a what-if. The transaction is not changed.</li>
         </ul>
         <figure class="shot">
-          <a href="../screenshots/mac-04-debugger.webp"><img src="../screenshots/mac-04-debugger.webp" width="1600" height="1001" loading="lazy" alt="The script debugger on the Mac: the term being computed, the variables in scope, the stack, and the timeline of steps"></a>
+          <a href="../screenshots/mac-04-debugger.webp"><img src="../screenshots/mac-04-debugger.webp" width="1600" height="1000" loading="lazy" alt="The script debugger on the Mac: the term being computed, the variables in scope, the stack, and the timeline of steps"></a>
           <figcaption>The script debugger, twenty steps into a run.</figcaption>
         </figure>
 
